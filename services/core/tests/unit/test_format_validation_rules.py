@@ -524,6 +524,10 @@ class ConditionalRequiredSection(unittest.TestCase):
         row = self._check("Appendices", "The questionnaire is in Appendix A.", "APPENDICES")
         self.assertEqual(row["status"], "PASS")
 
+    def test_single_appendix_heading_satisfies_appendices(self):
+        row = self._check("Appendices (if applicable)", "See Appendix A.", "APPENDIX A: PROTOCOL")
+        self.assertEqual(row["status"], "PASS")
+
     def test_figure_references_make_a_list_of_figures_needed(self):
         row = self._check("List of Figures", "Figure 1: System design")
         self.assertEqual(row["status"], "FAIL")

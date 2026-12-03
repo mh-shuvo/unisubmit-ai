@@ -6,7 +6,7 @@ from ...guidelines.profile import IF_APPLICABLE
 from .model import Info, ProfileRule, Result
 from .results import consolidate, not_verified, occurrence
 from .sections import find_actual_heading, find_section, page_for_text, section_reference
-from .values import parse_num
+from .values import parse_num, strip_qualifier
 
 
 def check_required_section(rule: ProfileRule, info: Info) -> list[Result]:
@@ -29,12 +29,13 @@ def check_required_section(rule: ProfileRule, info: Info) -> list[Result]:
     message = f'The required section "{target}" was not found as an actual document heading.'
     correction = "Add the required section using the guideline-prescribed heading."
     if severity == IF_APPLICABLE:
+        name = strip_qualifier(target) or target
         reference = section_reference(info, target)
         if reference is None:
             occ = [occurrence(None, "Document text", "Not referred to")]
             status = "NOT APPLICABLE"
             message = (
-                f'The guideline requires "{target}" only if applicable. This thesis never '
+                f'The guideline requires "{name}" only if applicable. This thesis never '
                 "refers to it, so it does not need the section."
             )
             correction = "No correction required."
@@ -44,8 +45,7 @@ def check_required_section(rule: ProfileRule, info: Info) -> list[Result]:
             # The thesis needs the section, so a missing one blocks like any Mandatory rule.
             severity = "Mandatory"
             message = (
-                f'The thesis refers to "{target}" on page {ref_page}, but has no '
-                f'"{target}" section.'
+                f'The thesis refers to "{name}" on page {ref_page}, but has no "{name}" section.'
             )
     out.append(
         consolidate(

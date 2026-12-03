@@ -203,4 +203,7 @@ def find_actual_heading(info: Info, target: str) -> tuple[int | None, dict[str, 
                 return pg.get("page"), ln
             if wanted and norm.startswith(wanted + " ") and len(norm) - len(wanted) <= 18:
                 return pg.get("page"), ln
+            # A thesis with one appendix heads it "Appendix A: ..." rather than "Appendices".
+            if wanted in {"appendix", "appendices"} and re.match(r"appendi(?:x|ces)\b", norm):
+                return pg.get("page"), ln
     return None, None
