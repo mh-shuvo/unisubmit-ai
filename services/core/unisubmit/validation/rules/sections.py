@@ -108,6 +108,37 @@ def page_for_text(info: Info, needle: str) -> int | None:
     return None
 
 
+# What in a thesis's text shows it needs a section the guideline requires only
+# "if applicable". Any other section is needed when the text names it.
+APPENDIX_REFERENCE = re.compile(r"\b(?:appendix|appendices|annex(?:ure)?)\b", re.I)
+DEFINED_ACRONYM = re.compile(r"\([A-Z]{2,}s?\)")  # "Artificial Intelligence (AI)"
+SECTION_REFERENCES = {
+    "appendi": APPENDIX_REFERENCE,
+    "annex": APPENDIX_REFERENCE,
+    "figures": re.compile(r"\bfig(?:ure)?s?\.?\s*\d", re.I),
+    "tables": re.compile(r"\btables?\s+\d", re.I),
+    "abbreviation": DEFINED_ACRONYM,
+    "acronym": DEFINED_ACRONYM,
+}
+
+
+def section_reference(info: Info, target: str) -> tuple[int, str] | None:
+    """The first page and line that show the thesis needs the `target` section."""
+    wanted = normalize_heading(target)
+    if not wanted:
+        return None
+    clue = next(
+        (pattern for key, pattern in SECTION_REFERENCES.items() if key in wanted),
+        re.compile(rf"\b{re.escape(wanted)}\b", re.I),
+    )
+    for pg in info.get("pages", []):
+        for ln in pg.get("lines", []):
+            text = ln.get("text") or ""
+            if clue.search(text):
+                return int(pg["page"]), text
+    return None
+
+
 def normalize_heading(text: str | None) -> str:
     t = (text or "").strip()
     t = re.sub(r"\s+", " ", t)

@@ -20,7 +20,12 @@ from ..auth.dependencies import (
 from ..core.db import DbSession
 from ..core.security import verify_csrf
 from ..core.templating import flash_url, templates
-from ..guidelines.profile import dedupe_semantic_requirements, normalize_profile_severities
+from ..guidelines.profile import (
+    IF_APPLICABLE,
+    SEVERITIES,
+    dedupe_semantic_requirements,
+    normalize_profile_severities,
+)
 from ..models import (
     ACTIVE_JOB_STATUSES,
     AdminRole,
@@ -246,7 +251,6 @@ def review_guideline_rules(
             303,
         )
     profile = normalize_profile_severities(profile)
-    allowed = {"Mandatory", "Warning", "Recommendation", "Ignore"}
     changes = []
     for prefix, key in [
         ("det", "deterministic_rules"),
@@ -255,7 +259,9 @@ def review_guideline_rules(
         rules = profile.get(key, []) or []
         for idx, r in enumerate(rules):
             val = str(form.get(f"{prefix}_{idx}", r.get("final_severity", "Mandatory")))
-            if val not in allowed:
+            if val not in SEVERITIES or (
+                val == IF_APPLICABLE and r.get("type") != "required_section"
+            ):
                 continue
             old = r.get("final_severity", "Mandatory")
             if old != val:

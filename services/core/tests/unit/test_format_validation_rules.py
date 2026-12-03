@@ -498,6 +498,41 @@ class HeadingLevelSeparation(unittest.TestCase):
         self.assertEqual([ln["text"] for _, ln in found], ["CHAPTER 1: INTRODUCTION"])
 
 
+class ConditionalRequiredSection(unittest.TestCase):
+    """A section the guideline requires only "if applicable" failed every thesis
+    that did not need it, such as Appendices in a thesis with no appendix."""
+
+    @staticmethod
+    def _check(target, *lines, severity="Mandatory if applicable"):
+        pg = _page(1)
+        pg["lines"] = [
+            {"text": text, "bbox": (72.0, 100.0 + 20 * i, 500.0, 112.0 + 20 * i)}
+            for i, text in enumerate(lines)
+        ]
+        rule = _rule(type="required_section", target=target, value=True, final_severity=severity)
+        return _run(rule, _info([pg], text="\n".join(lines)))
+
+    def test_missing_section_the_thesis_never_refers_to_is_not_applicable(self):
+        row = self._check("Appendices", "CHAPTER 1", "The results are discussed below.")
+        self.assertEqual(row["status"], "NOT APPLICABLE")
+
+    def test_missing_section_the_thesis_refers_to_fails_as_mandatory(self):
+        row = self._check("Appendices", "CHAPTER 1", "The questionnaire is in Appendix A.")
+        self.assertEqual((row["status"], row["severity"]), ("FAIL", "Mandatory"))
+
+    def test_referenced_section_that_is_present_passes(self):
+        row = self._check("Appendices", "The questionnaire is in Appendix A.", "APPENDICES")
+        self.assertEqual(row["status"], "PASS")
+
+    def test_figure_references_make_a_list_of_figures_needed(self):
+        row = self._check("List of Figures", "Figure 1: System design")
+        self.assertEqual(row["status"], "FAIL")
+
+    def test_mandatory_section_still_fails_without_references(self):
+        row = self._check("Appendices", "CHAPTER 1", severity="Mandatory")
+        self.assertEqual(row["status"], "FAIL")
+
+
 class FontWeightDetection(unittest.TestCase):
     """A genuinely bold heading was reported as 'Not bold'.
 

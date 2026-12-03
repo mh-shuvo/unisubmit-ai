@@ -8,8 +8,8 @@ from ..models import ProfileStatus, Program, TemplateVersion, ValidationRule
 Result = dict[str, Any]
 STATISTICS_NOTE = (
     "Every active deterministic and semantic guideline rule, plus additional restrictions, "
-    "is listed with an explicit status. NOT VERIFIED rules are excluded from the "
-    "compliance-rate denominator."
+    "is listed with an explicit status. NOT VERIFIED and NOT APPLICABLE rules are excluded "
+    "from the compliance-rate denominator."
 )
 SEMANTIC_QUERY = (
     "Evaluate this submitted document against all relevant requirements in the approved "
@@ -24,6 +24,7 @@ def _counts(rows: list[Result]) -> dict[str, int]:
         "failed": sum(1 for r in rows if r.get("status") == "FAIL"),
         "warnings": sum(1 for r in rows if r.get("status") == "WARNING"),
         "not_verified": sum(1 for r in rows if r.get("status") == "NOT VERIFIED"),
+        "not_applicable": sum(1 for r in rows if r.get("status") == "NOT APPLICABLE"),
     }
 
 
@@ -58,6 +59,7 @@ def profile_rule_stats(
         "failed": failed,
         "warnings": warnings,
         "not_verified": fc["not_verified"] + sc["not_verified"] + ac["not_verified"],
+        "not_applicable": fc["not_applicable"] + sc["not_applicable"] + ac["not_applicable"],
         "compliance_rate": round((passed / verified) * 100, 1) if verified else None,
         "semantic_total": len(sem_rules),
         "semantic_checked": sc["total"],
