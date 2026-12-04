@@ -6,8 +6,10 @@ from fastapi import HTTPException, Request
 
 from . import config
 
+# P6.4: the versioned API. The unversioned paths stay as aliases.
+API_PREFIX = "/v1"
 # Liveness probes answer without a token.
-OPEN_PATHS = {"/", "/health"}
+OPEN_PATHS = {"/", "/health", f"{API_PREFIX}/", f"{API_PREFIX}/health"}
 
 
 async def require_service_token(request: Request) -> None:

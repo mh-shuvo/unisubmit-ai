@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 
 from . import config
-from .auth import require_service_token
+from .auth import API_PREFIX, require_service_token
 from .logs import bind_request_id
 from .preflight import run_preflight
 from .routers import ROUTERS
@@ -28,7 +28,9 @@ def create_app() -> FastAPI:
     )
     app.middleware("http")(bind_request_id)
     for router in ROUTERS:
-        app.include_router(router)
+        app.include_router(router, prefix=API_PREFIX)
+        # The unversioned paths that cores before P6.5 call; undocumented.
+        app.include_router(router, include_in_schema=False)
     return app
 
 

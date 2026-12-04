@@ -207,6 +207,38 @@ class CollectionNameTests(unittest.TestCase):
         )
 
 
+class VersionedPathTests(unittest.TestCase):
+    """P6.4: every route is under /v1; the unversioned paths remain for older cores."""
+
+    def setUp(self):
+        patcher = patch.object(config, "AI_SERVICE_TOKEN", TOKEN)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def collections(self, path):
+        qdrant = MagicMock(get_collections=MagicMock(return_value=MagicMock(collections=[])))
+        with (
+            patch.object(runtime, "qdrant_client", qdrant),
+            patch.object(runtime, "qdrant_status", "ready"),
+        ):
+            return run(call("GET", path, headers=AUTH)).json()
+
+    def test_versioned_and_legacy_paths_answer_alike(self):
+        self.assertEqual(
+            self.collections("/v1/rag/collections"), self.collections("/rag/collections")
+        )
+
+    def test_versioned_path_requires_the_token(self):
+        self.assertEqual(run(call("GET", "/v1/rag/collections")).status_code, 401)
+
+    def test_versioned_liveness_probe_needs_no_token(self):
+        self.assertEqual(run(call("GET", "/v1/")).status_code, 200)
+
+    def test_only_versioned_paths_are_documented(self):
+        paths = service.app.openapi()["paths"]
+        self.assertEqual([p for p in paths if not p.startswith("/v1/")], [])
+
+
 class EventLoopTests(unittest.TestCase):
     """DEF-033: the liveness probe answers while a validation is retrieving context."""
 
