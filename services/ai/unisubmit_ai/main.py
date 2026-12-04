@@ -1268,6 +1268,8 @@ def _normalize_rule_profile(profile: dict) -> dict:
             "target": str(r.get("target", "")).strip(),
             "value": r.get("value"),
             "mandatory": bool(r.get("mandatory", True)),
+            # Required only if the thesis needs it; the core checks for references.
+            "conditional": r.get("conditional") is True,
             "source_page": r.get("source_page"),
             "source_section": str(r.get("source_section", "")).strip(),
             "evidence": str(r.get("evidence", "")).strip()[:500],
@@ -2058,6 +2060,7 @@ Supported deterministic rule types:
 
 Convert inches to mm using 25.4 mm per inch. Preserve the source page and source section when visible.
 If wording says shall/must/required, mandatory=true. If it says should/recommended/preferred, mandatory=false.
+If a section is required only when it applies, as in "Appendices (if applicable)", "where applicable", "if any" or "optional", extract it as required_section with conditional=true.
 Do not treat examples as requirements unless the guideline text clearly says they are required.
 Split compound formatting statements into atomic rules. For example, "14 pt, Bold, Title Case, Left" must become four separate deterministic rules.
 Template headings and prescribed report sections shown as part of the official template may be extracted as required_section rules.
@@ -2065,7 +2068,7 @@ Template headings and prescribed report sections shown as part of the official t
 Return JSON only, exactly in this schema:
 {
   "deterministic_rules": [
-    {"type":"...","target":"","value":null,"mandatory":true,"source_page":1,"source_section":"","evidence":"short faithful paraphrase"}
+    {"type":"...","target":"","value":null,"mandatory":true,"conditional":false,"source_page":1,"source_section":"","evidence":"short faithful paraphrase"}
   ],
   "semantic_requirements": [
     {"requirement":"...","mandatory":true,"source_page":1,"source_section":""}

@@ -56,11 +56,11 @@
   <div class="report-layout">
     <main class="report-main">
       <section class="report-section format-section">
-        <div class="report-section-head"><span class="report-icon format-icon">Aa</span><div><h2>Parsed Guideline Rule Results</h2><p>Every active deterministic rule is listed with its PASS, FAIL, WARNING, or NOT VERIFIED status. Failed same-type occurrences remain consolidated.</p></div></div>
+        <div class="report-section-head"><span class="report-icon format-icon">Aa</span><div><h2>Parsed Guideline Rule Results</h2><p>Every active deterministic rule is listed with its PASS, FAIL, WARNING, NOT VERIFIED or NOT APPLICABLE status. Failed same-type occurrences remain consolidated.</p></div></div>
         {% if format_results %}
           <div class="format-issue-list">
           {% for r in format_results %}
-            <details class="format-issue {{'format-fail' if r.status=='FAIL' else ('format-pass' if r.status=='PASS' else 'format-warning')}}" {% if r.status=='FAIL' %}open{% endif %}>
+            <details class="format-issue {{'format-fail' if r.status=='FAIL' else ('format-pass' if r.status in ['PASS','NOT APPLICABLE'] else 'format-warning')}}" {% if r.status=='FAIL' %}open{% endif %}>
               <summary><div><span class="badge {{r.status|lower|replace(' ','-')}}">{{r.status}}</span><b>{{r.name}}</b><small>Expected: {{r.expected}}{% if r.detected %} · Detected: {{r.detected}}{% endif %}</small></div><div class="page-chips">{% for p in r.affected_pages or [] %}<span>p.{{p}}</span>{% endfor %}</div></summary>
               <div class="format-issue-body">
                 <div class="issue-grid"><div><small>Problem</small><p>{{r.message}}</p></div><div><small>Required correction</small><p>{{r.correction or 'Correct the affected formatting to match the guideline.'}}</p></div><div><small>Rule source</small><p>{% if r.source_type=='Manual Semantic Rule' %}Manual Semantic Rule{% elif r.source_pages %}Pages {{r.source_pages|join(', ')}}{% elif r.source_page %}Page {{r.source_page}}{% else %}Approved guideline{% endif %}{% if r.source_section %} · {{r.source_section}}{% endif %}</p>{% if r.source_text %}<small class="source-evidence">{{r.source_text}}</small>{% endif %}</div><div><small>Detected</small><p>{{r.detected}}</p></div></div>

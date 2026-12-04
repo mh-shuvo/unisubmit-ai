@@ -102,6 +102,11 @@ class GuidelineFixTests(unittest.TestCase):
                 {"section_min_words": 250, "section_max_words": 300},
             )
 
+    def test_if_applicable_flag_survives_normalisation(self):
+        rule = dict(type="required_section", target="Appendices", value=True, conditional=True)
+        profile = service._normalize_rule_profile({"deterministic_rules": [rule]})
+        self.assertIs(profile["deterministic_rules"][0]["conditional"], True)
+
     def test_ollama_request_budget_and_truncation(self):
         captured = []
 

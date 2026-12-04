@@ -10,7 +10,30 @@ from typing import Any
 
 Profile = dict[str, Any]
 Rule = dict[str, Any]
-SEVERITIES = {"Mandatory", "Warning", "Recommendation", "Ignore"}
+IF_APPLICABLE = "Mandatory if applicable"
+SEVERITIES = {"Mandatory", IF_APPLICABLE, "Warning", "Recommendation", "Ignore"}
+# Guideline wording that requires a section only when the thesis needs it.
+IF_APPLICABLE_WORDING = (
+    r"\b(?:(?:if|where|when)\s+(?:applicable|any|required|needed|necessary|relevant)|optional)\b"
+)
+
+
+def _required_if_applicable(rule: Rule) -> bool:
+    """A `required_section` the guideline qualifies, as in "Appendices (if applicable)".
+
+    Only wording right after the section's own name counts: in "Abstract,
+    Appendices (if applicable)" the qualifier belongs to Appendices, not Abstract.
+    """
+    if rule.get("type") != "required_section":
+        return False
+    target = str(rule.get("target") or "").strip()
+    name = re.escape(re.sub(r"\s*\(.*$", "", target))
+    evidence = str(rule.get("evidence") or "")
+    return bool(
+        rule.get("conditional") is True
+        or re.search(IF_APPLICABLE_WORDING, target, re.I)
+        or (name and re.search(rf"{name}\W{{0,4}}{IF_APPLICABLE_WORDING}", evidence, re.I))
+    )
 
 
 def semantic_norm(text: object) -> str:
@@ -104,6 +127,16 @@ def normalize_profile_severities(profile: Any) -> Any:
             final = rule.get("final_severity")
             if final not in SEVERITIES:
                 final = suggested
+            # Profiles parsed before "Mandatory if applicable" existed suggested
+            # Mandatory; upgrade them unless an admin chose something else.
+            if suggested == "Mandatory" and _required_if_applicable(rule):
+                final = IF_APPLICABLE if final == suggested else final
+                suggested = IF_APPLICABLE
+            # Only a section can be checked for whether the thesis needs it.
+            if rule.get("type") != "required_section":
+                suggested, final = (
+                    "Mandatory" if s == IF_APPLICABLE else s for s in (suggested, final)
+                )
             rule["suggested_severity"] = suggested
             rule["final_severity"] = final
             rule["mandatory"] = final == "Mandatory"

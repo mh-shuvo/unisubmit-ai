@@ -212,3 +212,48 @@ The guideline parser now uses strict structured extraction with one JSON-repair 
 ## v9.4 validation hardening
 
 Margin checks now validate body-text boundary intrusion rather than treating unused whitespace as margin error. Required chapter matching tolerates `CHAPTER N:` prefixes and excludes TOC entries. Cover-page comparison is relative and anchor-based to avoid false failures when the sample is embedded inside the guideline page.
+
+
+
+```bash
+  
+  # Fill in the secrets. In unisubmit_ai-phase1/.env, set each of these to the output of its own run of this command:
+  openssl rand -hex 32
+  # UNISUBMIT_SECRET_KEY
+  # AI_SERVICE_TOKEN
+  # POSTGRES_PASSWORD
+
+  # Install the dependencies from the worktree folder
+  cd /opt/homebrew/var/www/pvs/unisubmit_ai-phase1
+  uv sync --all-packages
+
+  # Start Docker Desktop and Ollama
+  open -a Docker
+  ollama serve
+
+  # Start the AI service in its own terminal from the same folder
+  uv run uvicorn unisubmit_ai.main:app --host [IP_ADDRESS] --port 8001
+
+  # Start the stack. This runs migrations, then the web app and the worker
+  docker compose up -d --build
+
+  # Create the first account. You'ill be asked for a password of at least 12 characters
+  docker compose exec app unisubmit create-platform-admin --email [EMAIL_ADDRESS]
+
+  # To get a sample university with faculties, programs and supervisors, also run:
+
+  docker compose exec app unisubmit seed-demo
+
+  # Open the app and keep the Mac awake during validations:
+  open http://127.0.0.1:8000
+  caffeinate -dims
+
+  # Checks that it started:
+  # docker compose logs migrate ends with "The database schema is up to date."
+  # docker compose logs worker shows "Queue worker … started".
+  # http://127.0.0.1:8001/health shows the AI service ready.
+  # /admin/ai shows the AI service online, and the queue metrics as a Platform Admin.
+
+  
+
+```
