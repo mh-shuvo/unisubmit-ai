@@ -71,7 +71,8 @@ student and per university in any 24 hours (`UNISUBMIT_DAILY_UPLOADS_PER_*`).
 | `…/auth/`, `…/tenancy/`, `…/organisation/`, `…/guidelines/`, `…/submissions/`, `…/portal/`, `…/system/` | One router per area; services, dependencies and profile helpers beside them |
 | `…/validation/rules/` | The deterministic guideline rules: layout, typography, structure, cover, and the engine that runs them |
 | `…/core/` | Settings, database, errors, logging, security (passwords, CSRF), templates |
-| `services/ai/unisubmit_ai/` | AI service: guideline parsing, RAG indexing, semantic validation |
+| `services/ai/unisubmit_ai/` | AI service (`main.py` builds it): `routers/`, retrieval in `rag/`, Ollama and prompt files in `llm/`, guideline parsing in `guideline/`, validation in `semantic.py`; every route under `/v1` |
+| `packages/contracts/` | Request and response models and text helpers both services import |
 | `services/*/tests/` | Test suites; the core's `integration/` tests need PostgreSQL |
 | `pyproject.toml`, `uv.lock` | One uv workspace for both services, Python 3.13 |
 | `compose.yaml` | PostgreSQL, Qdrant, migrations, web app, worker; AI service under profile `ai` |

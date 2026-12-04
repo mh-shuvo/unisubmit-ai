@@ -16,6 +16,8 @@ from typing import Any, Protocol
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from unisubmit_contracts import ValidateRequest
+
 from . import storage
 from .ai_service_client import (
     AIServiceError,
@@ -98,7 +100,7 @@ class _Checked:
     results: list[dict[str, Any]]
     status: SubmissionStatus
     profile: dict[str, Any]
-    ai_payload: dict[str, Any] | None
+    ai_payload: ValidateRequest | None
     ai_note: str
 
 

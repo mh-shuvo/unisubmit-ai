@@ -3,9 +3,13 @@ import json
 import unittest
 from unittest.mock import AsyncMock, patch
 
+import fitz
 import httpx
 
+from unisubmit_ai import config
 from unisubmit_ai import main as service
+from unisubmit_ai.guideline import fallback, parse, rules
+from unisubmit_ai.llm import ollama
 
 
 class GuidelineFixTests(unittest.TestCase):
@@ -29,8 +33,10 @@ class GuidelineFixTests(unittest.TestCase):
 
     def test_long_document_not_truncated_and_page_provenance(self):
         pages = [dict(page=i, text=("guideline content " * 210)) for i in range(1, 23)]
-        with patch.object(service, "call_ollama", new=AsyncMock(return_value=self.result())) as llm:
-            result, diag = asyncio.run(service._parse_guideline_chunks(pages, "qwen", "{full}"))
+        with patch.object(ollama, "call_ollama", new=AsyncMock(return_value=self.result())) as llm:
+            result, diag = asyncio.run(
+                parse.parse_guideline_chunks(pages, "qwen", "$guideline_text")
+            )
         self.assertEqual(diag["total"], diag["succeeded"])
         self.assertGreater(diag["total"], 22)
         self.assertTrue(any("[GUIDELINE PAGE 22]" in call.args[1] for call in llm.call_args_list))
@@ -39,19 +45,19 @@ class GuidelineFixTests(unittest.TestCase):
 
     def test_truncated_response_splits_source(self):
         with patch.object(
-            service,
+            ollama,
             "call_ollama",
             new=AsyncMock(
                 side_effect=[
-                    service.IncompleteOllamaResponse("length"),
+                    ollama.IncompleteOllamaResponse("length"),
                     self.result(),
                     self.result(),
                 ]
             ),
         ) as llm:
             result, diag = asyncio.run(
-                service._parse_guideline_chunks(
-                    [dict(page=3, text="text " * 250)], "qwen", "{full}"
+                parse.parse_guideline_chunks(
+                    [dict(page=3, text="text " * 250)], "qwen", "$guideline_text"
                 )
             )
         self.assertEqual(llm.await_count, 3)
@@ -60,27 +66,29 @@ class GuidelineFixTests(unittest.TestCase):
 
     def test_malformed_schema_gets_repaired(self):
         with patch.object(
-            service,
+            ollama,
             "call_ollama",
             new=AsyncMock(side_effect=['{"deterministic_rules":{}}', self.result()]),
         ) as llm:
             result, diag = asyncio.run(
-                service._parse_guideline_chunks([dict(page=1, text="short text")], "qwen", "{full}")
+                parse.parse_guideline_chunks(
+                    [dict(page=1, text="short text")], "qwen", "$guideline_text"
+                )
             )
         self.assertEqual(llm.await_count, 2)
         self.assertEqual(diag["succeeded"], 1)
 
     def test_partial_success_retained_and_reported(self):
         with patch.object(
-            service,
+            ollama,
             "call_ollama",
             new=AsyncMock(side_effect=[self.result(), RuntimeError("Ollama offline")]),
         ):
             result, diag = asyncio.run(
-                service._parse_guideline_chunks(
+                parse.parse_guideline_chunks(
                     [dict(page=1, text="first page"), dict(page=2, text="second page")],
                     "qwen",
-                    "{full}",
+                    "$guideline_text",
                 )
             )
         self.assertEqual(diag["succeeded"], 1)
@@ -94,7 +102,7 @@ class GuidelineFixTests(unittest.TestCase):
             "ABSTRACT\nLength: 250—300 words.",
             "Abstract: 250 to 300 words.",
         ]:
-            rules = service._standard_text_rule_fallback([dict(page=2, text=text)])[
+            rules = fallback.standard_text_rule_fallback([dict(page=2, text=text)])[
                 "deterministic_rules"
             ]
             self.assertEqual(
@@ -104,7 +112,7 @@ class GuidelineFixTests(unittest.TestCase):
 
     def test_if_applicable_flag_survives_normalisation(self):
         rule = dict(type="required_section", target="Appendices", value=True, conditional=True)
-        profile = service._normalize_rule_profile({"deterministic_rules": [rule]})
+        profile = rules.normalize_rule_profile({"deterministic_rules": [rule]})
         self.assertIs(profile["deterministic_rules"][0]["conditional"], True)
 
     def test_ollama_request_budget_and_truncation(self):
@@ -119,19 +127,19 @@ class GuidelineFixTests(unittest.TestCase):
         original = httpx.AsyncClient
         with (
             patch.object(
-                service.httpx,
+                httpx,
                 "AsyncClient",
                 side_effect=lambda **kw: original(transport=httpx.MockTransport(handle), **kw),
             ),
-            self.assertRaises(service.IncompleteOllamaResponse),
+            self.assertRaises(ollama.IncompleteOllamaResponse),
         ):
-            asyncio.run(service.call_ollama("qwen", "prompt", json_mode=True))
+            asyncio.run(ollama.call_ollama("qwen", "prompt", json_mode=True))
         self.assertFalse(captured[0]["think"])
         self.assertGreaterEqual(captured[0]["options"]["num_ctx"], 8192)
         self.assertGreaterEqual(captured[0]["options"]["num_predict"], 4096)
 
     def test_pdf_endpoint_diagnostics(self):
-        doc = service.fitz.open()
+        doc = fitz.open()
         doc.new_page().insert_text((72, 72), "Abstract: 250 to 300 words.")
         pdf = doc.tobytes()
         doc.close()
@@ -155,8 +163,8 @@ class GuidelineFixTests(unittest.TestCase):
                 )
 
         with (
-            patch.object(service, "call_ollama", new=AsyncMock(return_value=self.result())),
-            patch.object(service, "AI_SERVICE_TOKEN", "k" * 40),
+            patch.object(ollama, "call_ollama", new=AsyncMock(return_value=self.result())),
+            patch.object(config, "AI_SERVICE_TOKEN", "k" * 40),
         ):
             response = asyncio.run(send())
         self.assertEqual(response.status_code, 200, response.text)
