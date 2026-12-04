@@ -56,7 +56,6 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fa
 "services/ai/unisubmit_ai/guideline/parse.py" = ["PLR2004"]
 "services/ai/unisubmit_ai/llm/parsing.py" = ["BLE001", "PLR0912", "S110"]
 "services/ai/unisubmit_ai/semantic.py" = ["PLR0912", "PLR0915", "PLR2004"]
-"services/core/unisubmit/ai_service_client.py" = ["ASYNC230", "PTH123"]
 "services/core/unisubmit/validation/rules/*.py" = ["E501", "E741", "PLR0911", "PLR0912", "PLR0915", "PLR1714", "PLR2004", "RUF001", "RUF059", "SIM103"]
 "services/core/unisubmit/pdf_utils.py" = ["B904", "B905", "PLR0912", "PLR0915", "PLR2004", "RUF007"]
 "services/core/unisubmit/report_parser.py" = ["E501", "PLW2901"]

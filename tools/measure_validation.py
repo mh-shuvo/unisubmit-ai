@@ -91,7 +91,7 @@ def main() -> int:
                 "pdf": args.pdf.name,
                 "pages": info.get("page_count"),
                 "deterministic_rules": len(format_results) + len(tv.rules),
-                "semantic_requirements": len(payload["explicit_requirements"]),
+                "semantic_requirements": len(payload.explicit_requirements),
                 "semantic_batches": ai.get("semantic_batches"),
                 "semantic_batches_failed": ai.get("semantic_batches_failed"),
                 "seconds": {
