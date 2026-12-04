@@ -1,0 +1,2 @@
+Repair the supplied output into JSON with deterministic_rules and semantic_requirements arrays. Preserve content, do not add requirements.
+$output

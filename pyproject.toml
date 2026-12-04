@@ -39,6 +39,8 @@ target-version = "py313"
 select = ["E", "W", "F", "I", "UP", "B", "SIM", "S", "ASYNC", "DTZ", "PTH", "RUF", "PL", "BLE"]
 # FastAPI endpoints legitimately take many (positional) parameters
 ignore = ["PLR0913", "PLR0917"]
+# Lets BLE accept `except Exception` blocks that log through the AI service logger.
+logger-objects = ["unisubmit_ai.logs.logger"]
 
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI declares parameters through these calls in default arguments.
@@ -48,7 +50,12 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fa
 "**/tests/**" = ["BLE001", "S101", "S105", "S106", "PLR2004", "PLC0415", "RUF059", "DTZ003", "SIM117", "ASYNC110"]
 # Legacy baseline (P1.3): the rules each module broke when Ruff was introduced.
 # Entries shrink as modules are split (Phases 5 and 6); new modules get none.
-"services/ai/unisubmit_ai/main.py" = ["ASYNC240", "BLE001", "B904", "B905", "E501", "PLC0415", "PLR0912", "PLR0915", "PLR0917", "PLR2004", "PLW0603", "PLW2901", "PTH107", "PTH108", "PTH110", "RUF001", "S110", "SIM105"]
+"services/ai/unisubmit_ai/guideline/audit.py" = ["RUF001"]
+"services/ai/unisubmit_ai/guideline/cover.py" = ["PLR2004"]
+"services/ai/unisubmit_ai/guideline/fallback.py" = ["E501", "PLR0912", "PLR0915"]
+"services/ai/unisubmit_ai/guideline/parse.py" = ["PLR2004"]
+"services/ai/unisubmit_ai/llm/parsing.py" = ["BLE001", "PLR0912", "S110"]
+"services/ai/unisubmit_ai/semantic.py" = ["PLR0912", "PLR0915", "PLR2004"]
 "services/core/unisubmit/ai_service_client.py" = ["ASYNC230", "PTH123"]
 "services/core/unisubmit/validation/rules/*.py" = ["E501", "E741", "PLR0911", "PLR0912", "PLR0915", "PLR1714", "PLR2004", "RUF001", "RUF059", "SIM103"]
 "services/core/unisubmit/pdf_utils.py" = ["B904", "B905", "PLR0912", "PLR0915", "PLR2004", "RUF007"]
@@ -68,12 +75,6 @@ explicit_package_bases = true
 [[tool.mypy.overrides]]
 module = ["fitz.*", "pymupdf.*", "reportlab.*", "FlagEmbedding.*"]
 ignore_missing_imports = true
-
-# Legacy baseline (P1.4): the AI service's main module is not type-checked
-# until it is split in Phase 6. Everything else is strict.
-[[tool.mypy.overrides]]
-module = ["unisubmit_ai.main"]
-ignore_errors = true
 
 
 [tool.pytest.ini_options]
@@ -116,4 +117,17 @@ layers = [
   "unisubmit.pdf_utils : unisubmit.report_parser",
   "unisubmit.models",
   "unisubmit.core",
+]
+
+[[tool.importlinter.contracts]]
+# P6.2: the AI service's layers. Retrieval and the LLM client do not know each other.
+name = "AI service layers: app, routes, features, retrieval and LLM, runtime, config"
+type = "layers"
+layers = [
+  "unisubmit_ai.main",
+  "unisubmit_ai.preflight : unisubmit_ai.routers",
+  "unisubmit_ai.semantic : unisubmit_ai.guideline",
+  "unisubmit_ai.rag : unisubmit_ai.llm",
+  "unisubmit_ai.auth : unisubmit_ai.runtime : unisubmit_ai.logs",
+  "unisubmit_ai.config",
 ]

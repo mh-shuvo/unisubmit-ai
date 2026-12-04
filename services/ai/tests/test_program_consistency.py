@@ -9,7 +9,7 @@ wording.
 
 import unittest
 
-from unisubmit_ai import main as service
+from unisubmit_ai.guideline import audit
 
 DUAL_LEVEL = (
     "This template applies to Bachelor of Science (B.Sc.) and Master of Science (M.Sc.) theses."
@@ -23,7 +23,7 @@ DOCTORAL_ONLY = "Guideline for the Doctor of Philosophy (PhD) dissertation."
 
 
 def check(program, text):
-    return service._program_guideline_consistency(program, [{"text": text}])
+    return audit.program_guideline_consistency(program, [{"text": text}])
 
 
 class ProgramGuidelineConsistencyTests(unittest.TestCase):

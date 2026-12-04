@@ -1,0 +1,3 @@
+Repair into valid JSON only. Return an object with semantic_results (array of objects with semantic_id, status, message, detected_evidence, correction), improvement_suggestions (array of strings), grounding_note (string). Do not invent content.
+
+$output

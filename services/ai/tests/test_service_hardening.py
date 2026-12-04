@@ -17,7 +17,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 
+from unisubmit_ai import config
 from unisubmit_ai import main as service
+from unisubmit_ai import runtime as runtime_module
+from unisubmit_ai.llm import ollama
+from unisubmit_ai.logs import logger
+from unisubmit_ai.rag import embeddings, store
+from unisubmit_ai.rag import pdf as pdf_reader
+from unisubmit_ai.runtime import runtime
 
 TOKEN = "test-ai-token-" + "y" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -38,7 +45,7 @@ class TokenTests(unittest.TestCase):
     """DEF-029"""
 
     def setUp(self):
-        patcher = patch.object(service, "AI_SERVICE_TOKEN", TOKEN)
+        patcher = patch.object(config, "AI_SERVICE_TOKEN", TOKEN)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -47,8 +54,8 @@ class TokenTests(unittest.TestCase):
 
     def test_destructive_request_without_token_is_rejected(self):
         with (
-            patch.object(service, "qdrant_client", MagicMock()) as qdrant,
-            patch.object(service, "qdrant_status", "ready"),
+            patch.object(runtime, "qdrant_client", MagicMock()) as qdrant,
+            patch.object(runtime, "qdrant_status", "ready"),
         ):
             response = run(call("DELETE", "/rag/collection/tv_1"))
         self.assertEqual((response.status_code, qdrant.delete_collection.called), (401, False))
@@ -65,7 +72,7 @@ class TokenTests(unittest.TestCase):
         self.assertEqual(run(call("GET", "/")).status_code, 200)
 
     def test_unset_token_fails_closed(self):
-        with patch.object(service, "AI_SERVICE_TOKEN", None):
+        with patch.object(config, "AI_SERVICE_TOKEN", None):
             response = run(call("GET", "/rag/collections", headers=AUTH))
         self.assertEqual(response.status_code, 503)
 
@@ -98,7 +105,7 @@ class CollectionNameTests(unittest.TestCase):
     """DEF-032"""
 
     def setUp(self):
-        patcher = patch.object(service, "AI_SERVICE_TOKEN", TOKEN)
+        patcher = patch.object(config, "AI_SERVICE_TOKEN", TOKEN)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -111,10 +118,12 @@ class CollectionNameTests(unittest.TestCase):
             **fields,
         )
         with (
-            patch.object(service, "extract_pdf_pages", return_value=[{"page": 1, "text": "Rule."}]),
-            patch.object(service, "ensure_collection") as ensure,
-            patch.object(service, "embed_texts", return_value=[[0.0] * 4]),
-            patch.object(service, "qdrant_client", MagicMock()),
+            patch.object(
+                pdf_reader, "extract_pdf_pages", return_value=[{"page": 1, "text": "Rule."}]
+            ),
+            patch.object(store, "ensure_collection") as ensure,
+            patch.object(embeddings, "embed_texts", return_value=[[0.0] * 4]),
+            patch.object(runtime, "qdrant_client", MagicMock()),
         ):
             response = run(
                 call(
@@ -130,8 +139,8 @@ class CollectionNameTests(unittest.TestCase):
     def test_programs_with_colliding_names_get_separate_collections(self):
         """Two programs whose names slugify alike used to overwrite each other's index."""
         self.assertEqual(
-            service.make_collection_name("CSE", "M.Sc. (CSE)", "Thesis", "1.0"),
-            service.make_collection_name("CSE", "M.Sc. CSE", "Thesis", "1.0"),
+            store.make_collection_name("CSE", "M.Sc. (CSE)", "Thesis", "1.0"),
+            store.make_collection_name("CSE", "M.Sc. CSE", "Thesis", "1.0"),
         )
         first, ensure_first = self.index(collection="tv_7")
         second, ensure_second = self.index(collection="tv_8")
@@ -147,8 +156,8 @@ class CollectionNameTests(unittest.TestCase):
 
     def test_validation_reads_the_named_collection(self):
         with (
-            patch.object(service, "retrieve_chunks", return_value=HITS) as retrieve,
-            patch.object(service, "call_ollama", new=AsyncMock(return_value=VALID)),
+            patch.object(store, "retrieve_chunks", return_value=HITS) as retrieve,
+            patch.object(ollama, "call_ollama", new=AsyncMock(return_value=VALID)),
         ):
             response = run(
                 call("POST", "/rag/validate", headers=AUTH, json=dict(VALIDATE, collection="tv_7"))
@@ -166,10 +175,12 @@ class CollectionNameTests(unittest.TestCase):
             university_id="3",
         )
         with (
-            patch.object(service, "extract_pdf_pages", return_value=[{"page": 1, "text": "Rule."}]),
-            patch.object(service, "ensure_collection"),
-            patch.object(service, "embed_texts", return_value=[[0.0] * 4]),
-            patch.object(service, "qdrant_client", MagicMock()) as qdrant,
+            patch.object(
+                pdf_reader, "extract_pdf_pages", return_value=[{"page": 1, "text": "Rule."}]
+            ),
+            patch.object(store, "ensure_collection"),
+            patch.object(embeddings, "embed_texts", return_value=[[0.0] * 4]),
+            patch.object(runtime, "qdrant_client", MagicMock()) as qdrant,
         ):
             run(
                 call(
@@ -192,7 +203,7 @@ class CollectionNameTests(unittest.TestCase):
         response, ensure = self.index()
         self.assertEqual(
             ensure.call_args.args[0],
-            service.make_collection_name("CSE", "M.Sc. (CSE)", "Thesis", "1.0"),
+            store.make_collection_name("CSE", "M.Sc. (CSE)", "Thesis", "1.0"),
         )
 
 
@@ -200,7 +211,7 @@ class EventLoopTests(unittest.TestCase):
     """DEF-033: the liveness probe answers while a validation is retrieving context."""
 
     def setUp(self):
-        patcher = patch.object(service, "AI_SERVICE_TOKEN", TOKEN)
+        patcher = patch.object(config, "AI_SERVICE_TOKEN", TOKEN)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -235,8 +246,8 @@ class EventLoopTests(unittest.TestCase):
                 return elapsed
 
         with (
-            patch.object(service, "retrieve_chunks", side_effect=slow_retrieve),
-            patch.object(service, "call_ollama", new=AsyncMock(return_value=VALID)),
+            patch.object(store, "retrieve_chunks", side_effect=slow_retrieve),
+            patch.object(ollama, "call_ollama", new=AsyncMock(return_value=VALID)),
         ):
             elapsed = run(scenario())
         self.assertLess(elapsed, 0.3)
@@ -257,12 +268,12 @@ class EmbeddingDeviceTests(unittest.TestCase):
         fake.BGEM3FlagModel = FakeModel
         with (
             patch.dict(sys.modules, {"FlagEmbedding": fake}),
-            patch.object(service, "EMBEDDING_DEVICE", device),
-            patch.object(service, "embedding_model", None),
-            patch.object(service, "embedding_status", "not_loaded"),
+            patch.object(config, "EMBEDDING_DEVICE", device),
+            patch.object(runtime, "embedding_model", None),
+            patch.object(runtime, "embedding_status", "not_loaded"),
         ):
-            ok, detail = service._check_embedding_sync()
-            reported = service.embedding_device()
+            ok, detail = runtime_module.load_embedding_model()
+            reported = runtime_module.embedding_device()
         return ok, created, reported
 
     def test_configured_device_is_passed_to_the_model(self):
@@ -283,15 +294,15 @@ class RequestIdTests(unittest.TestCase):
 
     def collections_logging(self, headers):
         def logs_and_answers():
-            service.logger.warning("listing collections")
+            logger.warning("listing collections")
             return MagicMock(collections=[])
 
         qdrant = MagicMock(get_collections=MagicMock(side_effect=logs_and_answers))
         with (
-            patch.object(service, "AI_SERVICE_TOKEN", TOKEN),
-            patch.object(service, "qdrant_client", qdrant),
-            patch.object(service, "qdrant_status", "ready"),
-            self.assertLogs(service.logger, level="WARNING") as logs,
+            patch.object(config, "AI_SERVICE_TOKEN", TOKEN),
+            patch.object(runtime, "qdrant_client", qdrant),
+            patch.object(runtime, "qdrant_status", "ready"),
+            self.assertLogs(logger, level="WARNING") as logs,
         ):
             run(call("GET", "/rag/collections", headers={**AUTH, **headers}))
         return logs.records[0].getMessage()
