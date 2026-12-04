@@ -15,14 +15,20 @@ constraint-dependencies = [
 ]
 
 [tool.uv.workspace]
-members = ["services/core", "services/ai"]
+members = ["services/core", "services/ai", "packages/contracts"]
 
 [dependency-groups]
 dev = ["pytest>=9.2", "ruff>=0.17.5", "mypy>=2.4", "import-linter>=2.16", "pre-commit>=4.7"]
 
 [tool.ruff]
 line-length = 100
-src = ["services/core", "services/ai", "services/core/tests", "services/ai/tests"]
+src = [
+  "services/core",
+  "services/ai",
+  "packages/contracts",
+  "services/core/tests",
+  "services/ai/tests",
+]
 # Code in Markdown is illustrative (defect entries quote the code as it was).
 extend-exclude = ["*.md"]
 target-version = "py313"
@@ -56,7 +62,7 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fa
 python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
-mypy_path = ["services/core", "services/ai"]
+mypy_path = ["services/core", "services/ai", "packages/contracts"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
@@ -72,17 +78,24 @@ ignore_errors = true
 
 [tool.pytest.ini_options]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
-testpaths = ["services/core/tests", "services/ai/tests"]
+testpaths = ["services/core/tests", "services/ai/tests", "packages/contracts/tests"]
 # Test helpers (`factories`, `support`) are imported by name.
 pythonpath = ["services/core/tests"]
 
 [tool.importlinter]
-root_packages = ["unisubmit", "unisubmit_ai"]
+root_packages = ["unisubmit", "unisubmit_ai", "unisubmit_contracts"]
 
 [[tool.importlinter.contracts]]
 name = "The web app and the AI service talk over HTTP only"
 type = "independence"
 modules = ["unisubmit", "unisubmit_ai"]
+
+[[tool.importlinter.contracts]]
+# P6.1: both services import the contract; it imports neither of them.
+name = "The contract package depends on neither service"
+type = "forbidden"
+source_modules = ["unisubmit_contracts"]
+forbidden_modules = ["unisubmit", "unisubmit_ai"]
 
 [[tool.importlinter.contracts]]
 # P5.7: higher layers may import lower ones, never the reverse. Tenancy sits

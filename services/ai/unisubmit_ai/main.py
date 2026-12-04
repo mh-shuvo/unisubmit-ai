@@ -20,6 +20,8 @@ from pydantic import BaseModel, Field
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, ScoredPoint, VectorParams
 
+from unisubmit_contracts import merge_semantic_duplicates, semantic_norm
+
 load_dotenv()
 
 APP_VERSION = "0.6.9-v9.10.2-guideline-chunks"
@@ -789,70 +791,6 @@ async def rag_search(request: SearchRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-def _semantic_norm(text: str) -> str:
-    s = (text or "").strip().lower()
-    s = re.sub(r"[^a-z0-9\s]+", " ", s)
-    s = re.sub(r"\s+", " ", s).strip()
-    s = re.sub(r"\b(should|shall|must|required to|needs to|need to)\b", "must", s)
-    return re.sub(r"\s+", " ", s).strip()
-
-
-def _dedupe_semantic_rules(rules: list[dict]) -> list[dict]:
-    merged = []
-    by_key = {}
-    for raw in rules or []:
-        if not isinstance(raw, dict):
-            continue
-        r = dict(raw)
-        req = str(r.get("requirement") or "").strip()
-        if not req:
-            continue
-        section = str(r.get("target_section") or r.get("source_section") or "").strip()
-        key = (_semantic_norm(req), _semantic_norm(section))
-        if key not in by_key:
-            pages = []
-            for x in _source_pages(r.get("source_pages")):
-                try:
-                    pages.append(int(x))
-                except Exception:
-                    pass
-            try:
-                if r.get("source_page") is not None:
-                    pages.append(int(r.get("source_page")))
-            except Exception:
-                pass
-            r["source_pages"] = sorted(set(pages))
-            if r["source_pages"]:
-                r["source_page"] = r["source_pages"][0]
-            r["target_section"] = section
-            by_key[key] = r
-            merged.append(r)
-        else:
-            base = by_key[key]
-            pages = set(base.get("source_pages") or [])
-            for x in _source_pages(r.get("source_pages")):
-                try:
-                    pages.add(int(x))
-                except Exception:
-                    pass
-            try:
-                if r.get("source_page") is not None:
-                    pages.add(int(r.get("source_page")))
-            except Exception:
-                pass
-            base["source_pages"] = sorted(pages)
-            if base["source_pages"]:
-                base["source_page"] = base["source_pages"][0]
-            evid = []
-            for x in [base.get("evidence"), r.get("evidence")]:
-                x = str(x or "").strip()
-                if x and x not in evid:
-                    evid.append(x)
-            if evid:
-                base["evidence"] = " | ".join(evid)[:1600]
-    return merged
-
-
 def _extract_target_section(student_text: str, target_section: str) -> str:
     """Best-effort section extraction from plain PDF text.
 
@@ -865,7 +803,7 @@ def _extract_target_section(student_text: str, target_section: str) -> str:
     if not target:
         return ""
     lines = text.splitlines()
-    norm_target = _semantic_norm(target)
+    norm_target = semantic_norm(target)
     start = None
     heading_re = re.compile(r"^\s*(?:chapter\s+\d+\s*[:.\-]?\s*)?(.+?)\s*$", re.I)
     for i, line in enumerate(lines):
@@ -873,7 +811,7 @@ def _extract_target_section(student_text: str, target_section: str) -> str:
         if not raw:
             continue
         m = heading_re.match(raw)
-        candidate = _semantic_norm(m.group(1) if m else raw)
+        candidate = semantic_norm(m.group(1) if m else raw)
         if (
             candidate == norm_target
             or candidate.startswith(norm_target + " ")
@@ -902,12 +840,6 @@ def _extract_target_section(student_text: str, target_section: str) -> str:
 # -----------------------------
 # Grounded RAG validation
 # -----------------------------
-
-
-def _source_pages(value):
-    if value is None:
-        return []
-    return value if isinstance(value, (list, tuple, set)) else [value]
 
 
 def _validation_payload(text):
@@ -982,7 +914,7 @@ async def rag_validate(request: ValidateRAGRequest):
         req["final_severity"] = severity
         if req["requirement"]:
             explicit.append(req)
-    explicit = _dedupe_semantic_rules(explicit)
+    explicit = merge_semantic_duplicates(explicit)
     # Ensure stable IDs after deduplication.
     used_ids = set()
     for idx, req in enumerate(explicit, start=1):
@@ -1826,7 +1758,7 @@ def _standard_text_rule_fallback(page_items: list[dict]) -> dict:
         )
     return {
         "deterministic_rules": rules,
-        "semantic_requirements": _dedupe_semantic_rules(semantics),
+        "semantic_requirements": merge_semantic_duplicates(semantics),
     }
 
 
@@ -1835,7 +1767,7 @@ def _merge_profiles(primary: dict, fallback: dict) -> dict:
     fb = _normalize_rule_profile(fallback or {})
     for r in fb.get("deterministic_rules", []):
         _add_rule_unique(merged["deterministic_rules"], r)
-    merged["semantic_requirements"] = _dedupe_semantic_rules(
+    merged["semantic_requirements"] = merge_semantic_duplicates(
         (merged.get("semantic_requirements") or []) + (fb.get("semantic_requirements") or [])
     )
     return merged

@@ -12,6 +12,7 @@ resolution-markers = [
 members = [
     "unisubmit",
     "unisubmit-ai",
+    "unisubmit-contracts",
     "unisubmit-workspace",
 ]
 constraints = [
@@ -1754,6 +1755,7 @@ dependencies = [
     { name = "reportlab" },
     { name = "sqlalchemy" },
     { name = "structlog" },
+    { name = "unisubmit-contracts" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -1772,6 +1774,7 @@ requires-dist = [
     { name = "reportlab", specifier = ">=4.4" },
     { name = "sqlalchemy", specifier = ">=2.1.8" },
     { name = "structlog", specifier = ">=26.1.0" },
+    { name = "unisubmit-contracts", editable = "packages/contracts" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54" },
 ]
 
@@ -1791,6 +1794,7 @@ dependencies = [
     { name = "sentence-transformers" },
     { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
     { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux'" },
+    { name = "unisubmit-contracts" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -1807,8 +1811,20 @@ requires-dist = [
     { name = "sentence-transformers", specifier = ">=6.1" },
     { name = "torch", marker = "sys_platform != 'linux'", specifier = ">=2.14.1" },
     { name = "torch", marker = "sys_platform == 'linux'", specifier = ">=2.14.1", index = "https://download.pytorch.org/whl/cpu" },
+    { name = "unisubmit-contracts", editable = "packages/contracts" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54" },
 ]
+
+[[package]]
+name = "unisubmit-contracts"
+version = "1.0.0"
+source = { editable = "packages/contracts" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.14.1" }]
 
 [[package]]
 name = "unisubmit-workspace"

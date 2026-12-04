@@ -10,8 +10,10 @@ WORKDIR /src
 COPY pyproject.toml uv.lock ./
 COPY services/core/pyproject.toml services/core/
 COPY services/ai/pyproject.toml services/ai/
+COPY packages/contracts/pyproject.toml packages/contracts/
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --package unisubmit-ai --no-install-workspace
+COPY packages/contracts packages/contracts
 COPY services/ai services/ai
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --package unisubmit-ai --no-editable
