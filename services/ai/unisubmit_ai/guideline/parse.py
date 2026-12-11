@@ -6,6 +6,7 @@ from typing import Any
 
 import fitz  # PyMuPDF
 
+from .. import config
 from ..llm import ollama, prompts
 from ..llm.ollama import IncompleteOllamaResponse
 from ..llm.parsing import parse_json_object
@@ -15,9 +16,6 @@ from .audit import coverage_audit, program_guideline_consistency
 from .cover import extract_cover_candidate
 from .fallback import standard_text_rule_fallback
 from .rules import merge_profiles
-
-# The whole model pass; the text fallback still runs when it overruns.
-MODEL_PASS_TIMEOUT = 1500
 
 
 class GuidelinePdfError(ValueError):
@@ -53,11 +51,24 @@ def guideline_payload(answer: str) -> dict[str, Any]:
 
 
 async def parse_guideline_chunks(
-    page_items: list[dict[str, Any]], model: str, prompt_template: str
+    page_items: list[dict[str, Any]],
+    model: str,
+    prompt_template: str,
+    budget_s: float | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Parse each page piece by piece; `prompt_template` takes `$guideline_text`."""
+    """Parse each page piece by piece; `prompt_template` takes `$guideline_text`.
+
+    After `budget_s` seconds no further piece is read, and the pieces already
+    parsed are kept: the caller adds the text parser's rules for the rest.
+    """
     combined: dict[str, Any] = {"deterministic_rules": [], "semantic_requirements": []}
-    diagnostics: dict[str, Any] = {"total": 0, "succeeded": 0, "errors": []}
+    pieces = [
+        (item["page"], piece)
+        for item in page_items
+        for piece in chunk_text(item["text"], chunk_size=3000, overlap=250)
+    ]
+    diagnostics: dict[str, Any] = {"total": len(pieces), "succeeded": 0, "skipped": 0, "errors": []}
+    deadline = None if budget_s is None else asyncio.get_running_loop().time() + budget_s
 
     async def parse_piece(page: int, text: str, depth: int = 0) -> dict[str, Any]:
         prompt = Template(prompt_template).substitute(
@@ -89,23 +100,35 @@ async def parse_guideline_chunks(
             right = await parse_piece(page, text[cut:], depth + 1)
             return merge_profiles(left, right)
 
-    for item in page_items:
-        for piece in chunk_text(item["text"], chunk_size=3000, overlap=250):
-            diagnostics["total"] += 1
-            try:
-                parsed = await parse_piece(item["page"], piece)
-                combined = merge_profiles(combined, parsed)
-                diagnostics["succeeded"] += 1
-            except Exception as exc:
-                logger.exception(
-                    "Guideline chunk failed page=%s chunk=%s",
-                    item["page"],
-                    diagnostics["total"],
-                )
-                diagnostics["errors"].append(
-                    f"Page {item['page']}, chunk {diagnostics['total']}: "
-                    f"{type(exc).__name__}: {exc}"
-                )
+    for number, (page, piece) in enumerate(pieces, start=1):
+        budget = asyncio.timeout_at(deadline)
+        try:
+            async with budget:
+                parsed = await parse_piece(page, piece)
+        except TimeoutError:
+            if not budget.expired():
+                raise
+            diagnostics["skipped"] = len(pieces) - number + 1
+            logger.warning(
+                "Guideline model budget reached budget_s=%s parsed=%s/%s",
+                budget_s,
+                diagnostics["succeeded"],
+                len(pieces),
+            )
+            diagnostics["errors"].append(
+                f"The model's {budget_s:.0f}-second budget ran out at page {page}: "
+                f"it read {diagnostics['succeeded']} of {len(pieces)} pieces, and the rest "
+                "has the text parser's rules only; they require review."
+            )
+            break
+        except Exception as exc:
+            logger.exception("Guideline chunk failed page=%s chunk=%s", page, number)
+            diagnostics["errors"].append(
+                f"Page {page}, chunk {number}: {type(exc).__name__}: {exc}"
+            )
+        else:
+            combined = merge_profiles(combined, parsed)
+            diagnostics["succeeded"] += 1
     return combined, diagnostics
 
 
@@ -117,25 +140,20 @@ async def extract_profile(
     submission_type: str,
     template_version: str,
     base_model: str,
+    budget_s: float | None = None,
 ) -> dict[str, Any]:
-    """Parse the approved guideline PDF, then derive rules from its explicit text."""
+    """Parse the approved guideline PDF, then derive rules from its explicit text.
+
+    `budget_s` bounds the model's part; None means `GUIDELINE_PARSE_SECONDS`.
+    """
     page_items, cover = await asyncio.to_thread(read_guideline_pdf, data)
     # One bounded piece at a time: no silent 60k-character truncation.
-    try:
-        raw, chunk_diagnostics = await asyncio.wait_for(
-            parse_guideline_chunks(page_items, base_model, prompts.load("guideline_profile")),
-            timeout=MODEL_PASS_TIMEOUT,
-        )
-    except TimeoutError:
-        raw = {}
-        chunk_diagnostics = {
-            "total": 0,
-            "succeeded": 0,
-            "errors": [
-                f"Guideline parsing exceeded {MODEL_PASS_TIMEOUT} seconds; "
-                "fallback rules require review."
-            ],
-        }
+    raw, chunk_diagnostics = await parse_guideline_chunks(
+        page_items,
+        base_model,
+        prompts.load("guideline_profile"),
+        budget_s or config.GUIDELINE_PARSE_SECONDS,
+    )
     qwen_error = "; ".join(chunk_diagnostics["errors"])
     fallback = await asyncio.to_thread(standard_text_rule_fallback, page_items)
     profile = merge_profiles(raw, fallback)
@@ -155,6 +173,8 @@ async def extract_profile(
         and chunk_diagnostics["succeeded"] == chunk_diagnostics["total"],
         "qwen_chunks_total": chunk_diagnostics["total"],
         "qwen_chunks_succeeded": chunk_diagnostics["succeeded"],
+        # Pieces the model's time budget left to the text parser alone.
+        "qwen_chunks_skipped": chunk_diagnostics["skipped"],
         "qwen_partial": bool(chunk_diagnostics["succeeded"]) and bool(chunk_diagnostics["errors"]),
         "qwen_error": qwen_error,
         "fallback_rules_added": len(fallback.get("deterministic_rules", [])),

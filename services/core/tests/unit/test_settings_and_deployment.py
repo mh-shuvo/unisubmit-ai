@@ -70,6 +70,25 @@ class SecretSettingsTests(unittest.TestCase):
             (settings.secret_key.get_secret_value(), STRONG in repr(settings)), (STRONG, False)
         )
 
+
+class AiTimeoutSettingsTests(unittest.TestCase):
+    """A job must outlast its AI call, or the worker runs a slow job twice (DEF-034)."""
+
+    def test_guideline_budget_beyond_the_job_timeout_is_rejected(self):
+        with self.assertRaises(ValidationError):
+            settings_from(**VALID | {"UNISUBMIT_GUIDELINE_PARSE_BUDGET_S": "1800"})
+
+    def test_validation_timeout_beyond_the_job_timeout_is_rejected(self):
+        with self.assertRaises(ValidationError):
+            settings_from(**VALID | {"RAG_VALIDATE_TIMEOUT": "2400"})
+
+    def test_raising_both_together_is_accepted(self):
+        settings = settings_from(
+            **VALID
+            | {"UNISUBMIT_GUIDELINE_PARSE_BUDGET_S": "3600", "UNISUBMIT_JOB_TIMEOUT_S": "4200"}
+        )
+        self.assertEqual(settings.guideline_parse_budget_s, 3600)
+
     def test_startup_names_every_missing_variable(self):
         """P1.5: a missing secret stops startup with the variable to set."""
         with patch.dict(os.environ, {}, clear=True), self.assertRaises(SystemExit) as stop:

@@ -8,7 +8,6 @@ worker, the admin page and `tools/measure_validation.py` use.
 
 import asyncio
 import logging
-import os
 from pathlib import Path
 from typing import Any
 
@@ -16,15 +15,12 @@ import httpx
 
 from unisubmit_contracts import ValidateRequest
 
-from .core.config import get_settings
+from .core.config import AI_RESPONSE_MARGIN_S, get_settings
 from .core.logging import REQUEST_ID_HEADER, current_request_id
 
 logger = logging.getLogger("unisubmit.ai_client")
 
 API_PREFIX = "/v1"
-# Semantic validation runs one local-LLM call per batch of rules, so the budget
-# scales with the size of the guideline's rule set rather than a single request.
-RAG_VALIDATE_TIMEOUT = float(os.getenv("RAG_VALIDATE_TIMEOUT", "1800"))
 TRANSIENT_STATUSES = {429, 502, 503, 504}
 NOT_FOUND = 404
 
@@ -131,7 +127,9 @@ class AiServiceClient:
             if isinstance(request, ValidateRequest)
             else request
         )
-        return await self._post("AI validation", "/rag/validate", RAG_VALIDATE_TIMEOUT, json=body)
+        # One local-LLM call per batch of rules: the time grows with the rule set.
+        seconds = get_settings().rag_validate_timeout_s
+        return await self._post("AI validation", "/rag/validate", seconds, json=body)
 
     async def index_template(self, fields: dict[str, str], pdf_path: str) -> Any:
         return await self._upload(
@@ -139,7 +137,17 @@ class AiServiceClient:
         )
 
     async def parse_guideline(self, fields: dict[str, str], pdf_path: str) -> Any:
-        return await self._upload("Guideline parsing", "/guideline/profile", 1500, fields, pdf_path)
+        """The service stops the model after the budget and answers with what it has,
+        so waiting a margin longer always receives that answer. A service from before
+        the budget ignores it and keeps its own 1,500 s."""
+        budget = get_settings().guideline_parse_budget_s
+        return await self._upload(
+            "Guideline parsing",
+            "/guideline/profile",
+            budget + AI_RESPONSE_MARGIN_S,
+            {**fields, "model_budget_s": str(budget)},
+            pdf_path,
+        )
 
     async def format_profile(self, payload: dict[str, Any]) -> Any:
         return await self._post("Formatting profile", "/format/profile", 300, json=payload)

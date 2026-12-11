@@ -33,6 +33,8 @@ x-core: &core
     UNISUBMIT_OLLAMA_URL: ${DOCKER_OLLAMA_URL:-http://host.docker.internal:11434}
     UNISUBMIT_OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:14b}
     RAG_VALIDATE_TIMEOUT: ${RAG_VALIDATE_TIMEOUT:-1800}
+    UNISUBMIT_GUIDELINE_PARSE_BUDGET_S: ${UNISUBMIT_GUIDELINE_PARSE_BUDGET_S:-1500}
+    UNISUBMIT_JOB_TIMEOUT_S: ${UNISUBMIT_JOB_TIMEOUT_S:-2100}
   extra_hosts:
     - "host.docker.internal:host-gateway"
   # A worker that exits silently stops every validation; bring it back.

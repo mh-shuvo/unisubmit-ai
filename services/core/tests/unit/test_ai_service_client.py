@@ -77,6 +77,26 @@ def test_fallback_sends_the_pdf_again(tmp_path: Path) -> None:
     assert b"%PDF-1.4 guideline" in seen[-1].content
 
 
+def test_guideline_parsing_sends_its_budget_and_waits_a_margin_longer(tmp_path: Path) -> None:
+    pdf = tmp_path / "g.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    seen: list[httpx.Request] = []
+    waits: list[Any] = []
+    serving = serve(lambda path: (200, {"status": "success"}), seen)
+
+    def factory(*a: Any, **k: Any) -> Any:
+        waits.append(k["timeout"])
+        return serving(*a, **k)
+
+    with patch.object(client.httpx, "AsyncClient", factory):
+        asyncio.run(AiServiceClient(URL).parse_guideline({}, str(pdf)))
+    budget = client.get_settings().guideline_parse_budget_s
+    assert (f'name="model_budget_s"\r\n\r\n{budget}'.encode() in seen[0].content, waits) == (
+        True,
+        [budget + client.AI_RESPONSE_MARGIN_S],
+    )
+
+
 def test_health_falls_back_to_the_unversioned_probe() -> None:
     seen: list[httpx.Request] = []
     real = httpx.Client

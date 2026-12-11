@@ -116,6 +116,15 @@ where they are: `RAG_VALIDATE_TIMEOUT` (1,800 s) covers about four batches at
 this speed, and `OLLAMA_TIMEOUT` (900 s per batch) is 2.5 times the measured
 batch.
 
+Guideline parsing is slower: the model writes the rules of each page, about
+314 s per page with qwen3:14b on a 16 GB M1 (measured December 2026), so a
+6-page guideline needs about 31 minutes. `UNISUBMIT_GUIDELINE_PARSE_BUDGET_S`
+(1,500 s) bounds that: the pages the model finishes in time are kept, and the
+rest get only the text parser's rules, which the parse report names for review.
+To read a longer guideline fully, raise the budget and
+`UNISUBMIT_JOB_TIMEOUT_S` together; the app refuses to start if the job timeout
+does not exceed the budget plus 300 s.
+
 To measure again, with the worker idle:
 
 ```bash
