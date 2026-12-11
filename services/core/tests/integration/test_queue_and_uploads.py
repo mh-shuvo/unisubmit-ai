@@ -342,7 +342,7 @@ class ValidationHandlerTests(AppTestCase):
         """DEF-032: validation reads the collection indexing created, by name on record."""
         rag = self.ok()
         self.validate(rag)
-        self.assertEqual(rag.await_args.args[1].get("collection"), "tv_legacy_name")
+        self.assertEqual(rag.await_args.args[1].collection, "tv_legacy_name")
 
     def test_passed_validation_queues_the_supervisor_email(self):
         """P3.6: the email is its own job, so an SMTP failure cannot fail validation."""

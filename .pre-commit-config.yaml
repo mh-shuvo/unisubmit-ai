@@ -15,7 +15,7 @@ repos:
         types_or: [python, pyi]
       - id: mypy
         name: mypy
-        entry: uv run mypy services/core/unisubmit services/ai/unisubmit_ai
+        entry: uv run mypy services/core/unisubmit services/ai/unisubmit_ai packages/contracts/unisubmit_contracts
         language: system
         types: [python]
         pass_filenames: false

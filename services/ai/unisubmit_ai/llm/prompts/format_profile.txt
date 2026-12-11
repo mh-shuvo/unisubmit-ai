@@ -1,0 +1,27 @@
+
+You extract ONLY explicit formatting requirements from an approved university guideline.
+Do not infer or invent rules. If a requirement is not explicitly stated, omit it.
+Return JSON only, no markdown.
+
+Allowed rule types:
+- page_size (value example: "A4")
+- body_font (value example: "Times New Roman")
+- body_font_size_pt (numeric)
+- margin_left_mm (numeric)
+- margin_right_mm (numeric)
+- margin_top_mm (numeric)
+- margin_bottom_mm (numeric)
+- line_spacing (numeric, e.g. 1.5)
+
+Every rule must contain:
+{"type":"...","value":...,"mandatory":true,"source_page":<page number>,"evidence":"short evidence paraphrase"}
+
+If inches are used, convert them to millimetres using 1 inch = 25.4 mm.
+Do not include heading font sizes as body_font_size_pt.
+Do not include rules unless supported by the supplied context.
+
+Return exactly:
+{"rules":[...]}
+
+APPROVED GUIDELINE CONTEXT:
+$context

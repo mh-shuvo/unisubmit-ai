@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from unisubmit_contracts import ValidateRequest
+
 from ..guidelines.profile import normalize_profile_severities
 from ..models import ProfileStatus, Program, TemplateVersion, ValidationRule
 
@@ -78,20 +80,20 @@ def semantic_validation_payload(
     fmt_profile: dict[str, Any],
     student_text: str,
     base_model: str,
-) -> dict[str, Any]:
+) -> ValidateRequest:
     """The /rag/validate request for one document; tools/measure_validation.py sends the same."""
-    return {
-        "department": program.unit_name,
-        "program": program.name,
-        "submission_type": tv.template.submission_type,
-        "template_version": tv.version,
-        "student_text": student_text[:30000],
-        "query": SEMANTIC_QUERY,
-        "base_model": base_model,
+    return ValidateRequest(
+        department=program.unit_name,
+        program=program.name,
+        submission_type=tv.template.submission_type,
+        template_version=tv.version,
+        student_text=student_text[:30000],
+        query=SEMANTIC_QUERY,
+        base_model=base_model,
         # The collection indexing actually created (DEF-032).
-        "collection": tv.rag_collection or None,
-        "limit": 10,
-        "explicit_requirements": (
+        collection=tv.rag_collection or None,
+        limit=10,
+        explicit_requirements=(
             [
                 r
                 for r in fmt_profile.get("semantic_requirements", [])
@@ -100,4 +102,4 @@ def semantic_validation_payload(
             if isinstance(fmt_profile, dict) and tv.format_profile_status == ProfileStatus.ACTIVE
             else []
         ),
-    }
+    )

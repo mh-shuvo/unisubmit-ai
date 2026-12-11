@@ -1,17 +1,32 @@
+"""Calls to the AI service, over HTTP only (the import contract forbids anything else).
+
+`AiServiceClient` speaks the versioned API (P6.5). It falls back to the
+unversioned paths when the AI service predates `/v1`, so the two services can
+be upgraded in either order. The module-level functions are the call sites the
+worker, the admin page and `tools/measure_validation.py` use.
+"""
+
+import asyncio
 import logging
 import os
+from pathlib import Path
 from typing import Any
 
 import httpx
+
+from unisubmit_contracts import ValidateRequest
 
 from .core.config import get_settings
 from .core.logging import REQUEST_ID_HEADER, current_request_id
 
 logger = logging.getLogger("unisubmit.ai_client")
 
+API_PREFIX = "/v1"
 # Semantic validation runs one local-LLM call per batch of rules, so the budget
 # scales with the size of the guideline's rule set rather than a single request.
 RAG_VALIDATE_TIMEOUT = float(os.getenv("RAG_VALIDATE_TIMEOUT", "1800"))
+TRANSIENT_STATUSES = {429, 502, 503, 504}
+NOT_FOUND = 404
 
 
 def _auth() -> dict[str, str]:
@@ -23,15 +38,19 @@ def _auth() -> dict[str, str]:
     return headers
 
 
-def health(service_url: str) -> dict[str, Any]:
-    """Synchronous so the admin page can call it from a plain `def` route (DEF-025)."""
+def _detail(response: httpx.Response) -> object:
     try:
-        with httpx.Client(timeout=4, headers=_auth()) as c:
-            r = c.get(service_url.rstrip("/") + "/health")
-            r.raise_for_status()
-            return {"online": True, "data": r.json()}
-    except (httpx.HTTPError, ValueError) as e:
-        return {"online": False, "error": str(e)}
+        return response.json().get("detail")
+    except (ValueError, AttributeError):
+        return None
+
+
+def _route_missing(response: httpx.Response) -> bool:
+    """FastAPI's answer for an unknown path: an AI service without `/v1`.
+
+    The routes' own 404s (no guideline context, say) carry another detail.
+    """
+    return response.status_code == NOT_FOUND and _detail(response) == "Not Found"
 
 
 class AIServiceError(RuntimeError):
@@ -41,9 +60,6 @@ class AIServiceError(RuntimeError):
     def __init__(self, message: str, *, transient: bool) -> None:
         super().__init__(message)
         self.transient = transient
-
-
-TRANSIENT_STATUSES = {429, 502, 503, 504}
 
 
 def _service_error(action: str, exc: httpx.HTTPError) -> AIServiceError:
@@ -64,53 +80,91 @@ def _service_error(action: str, exc: httpx.HTTPError) -> AIServiceError:
     )
 
 
-async def rag_validate(service_url: str, payload: dict[str, Any]) -> Any:
-    try:
-        async with httpx.AsyncClient(timeout=RAG_VALIDATE_TIMEOUT, headers=_auth()) as c:
-            r = await c.post(service_url.rstrip("/") + "/rag/validate", json=payload)
-            r.raise_for_status()
-            return r.json()
-    except httpx.HTTPError as exc:
-        raise _service_error("AI validation", exc) from exc
+class AiServiceClient:
+    """One AI service, at `base_url`. Calls raise `AIServiceError` on failure."""
+
+    def __init__(self, base_url: str) -> None:
+        self.base_url = base_url.rstrip("/")
+
+    def health(self) -> dict[str, Any]:
+        """Synchronous so the admin page can call it from a plain `def` route (DEF-025)."""
+        try:
+            with httpx.Client(timeout=4, headers=_auth()) as c:
+                r = c.get(self.base_url + API_PREFIX + "/health")
+                if _route_missing(r):
+                    r = c.get(self.base_url + "/health")
+                r.raise_for_status()
+                return {"online": True, "data": r.json()}
+        except (httpx.HTTPError, ValueError) as e:
+            return {"online": False, "error": str(e)}
+
+    async def _post(self, action: str, path: str, seconds: float, **request: Any) -> Any:
+        try:
+            async with httpx.AsyncClient(timeout=seconds, headers=_auth()) as c:
+                r = await c.post(self.base_url + API_PREFIX + path, **request)
+                if _route_missing(r):
+                    r = await c.post(self.base_url + path, **request)
+                r.raise_for_status()
+                return r.json()
+        except httpx.HTTPError as exc:
+            raise _service_error(action, exc) from exc
+
+    async def _upload(
+        self, action: str, path: str, seconds: float, fields: dict[str, str], pdf_path: str
+    ) -> Any:
+        # Read once, so the fallback to the unversioned path can send it again.
+        pdf = await asyncio.to_thread(Path(pdf_path).read_bytes)
+        return await self._post(
+            action,
+            path,
+            seconds,
+            data=fields,
+            files={"pdf": ("guideline.pdf", pdf, "application/pdf")},
+        )
+
+    async def validate(self, request: ValidateRequest | dict[str, Any]) -> Any:
+        """The semantic verdicts, as the service sent them: the caller confines
+        the model's rows before trusting them (P4.9)."""
+        body = (
+            # Unset fields are left out: services before P6.1 reject a null model.
+            request.model_dump(mode="json", exclude_none=True)
+            if isinstance(request, ValidateRequest)
+            else request
+        )
+        return await self._post("AI validation", "/rag/validate", RAG_VALIDATE_TIMEOUT, json=body)
+
+    async def index_template(self, fields: dict[str, str], pdf_path: str) -> Any:
+        return await self._upload(
+            "Guideline indexing", "/rag/index-template", 300, fields, pdf_path
+        )
+
+    async def parse_guideline(self, fields: dict[str, str], pdf_path: str) -> Any:
+        return await self._upload("Guideline parsing", "/guideline/profile", 1500, fields, pdf_path)
+
+    async def format_profile(self, payload: dict[str, Any]) -> Any:
+        return await self._post("Formatting profile", "/format/profile", 300, json=payload)
+
+
+def health(service_url: str) -> dict[str, Any]:
+    return AiServiceClient(service_url).health()
+
+
+async def rag_validate(service_url: str, request: ValidateRequest | dict[str, Any]) -> Any:
+    return await AiServiceClient(service_url).validate(request)
 
 
 async def index_template(service_url: str, fields: dict[str, str], pdf_path: str) -> Any:
     """Raises AIServiceError when the call fails."""
-    try:
-        async with httpx.AsyncClient(timeout=300, headers=_auth()) as c:
-            with open(pdf_path, "rb") as f:
-                r = await c.post(
-                    service_url.rstrip("/") + "/rag/index-template",
-                    data=fields,
-                    files={"pdf": ("guideline.pdf", f, "application/pdf")},
-                )
-            r.raise_for_status()
-            return r.json()
-    except httpx.HTTPError as exc:
-        raise _service_error("Guideline indexing", exc) from exc
+    return await AiServiceClient(service_url).index_template(fields, pdf_path)
 
 
 async def extract_format_profile(service_url: str, payload: dict[str, Any]) -> Any:
     try:
-        async with httpx.AsyncClient(timeout=300, headers=_auth()) as c:
-            r = await c.post(service_url.rstrip("/") + "/format/profile", json=payload)
-            r.raise_for_status()
-            return r.json()
-    except (httpx.HTTPError, ValueError) as e:
+        return await AiServiceClient(service_url).format_profile(payload)
+    except (AIServiceError, ValueError) as e:
         return {"status": "error", "detail": str(e)}
 
 
 async def parse_guideline_profile(service_url: str, fields: dict[str, str], pdf_path: str) -> Any:
     """Raises AIServiceError when the call fails."""
-    try:
-        async with httpx.AsyncClient(timeout=1500, headers=_auth()) as c:
-            with open(pdf_path, "rb") as f:
-                r = await c.post(
-                    service_url.rstrip("/") + "/guideline/profile",
-                    data=fields,
-                    files={"pdf": ("guideline.pdf", f, "application/pdf")},
-                )
-            r.raise_for_status()
-            return r.json()
-    except httpx.HTTPError as exc:
-        raise _service_error("Guideline parsing", exc) from exc
+    return await AiServiceClient(service_url).parse_guideline(fields, pdf_path)

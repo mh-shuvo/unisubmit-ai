@@ -8,7 +8,11 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 
+from unisubmit_ai import config
 from unisubmit_ai import main as service
+from unisubmit_ai.llm import ollama
+from unisubmit_ai.rag import embeddings, store
+from unisubmit_ai.runtime import runtime
 
 # The service requires its shared token on every route but the probes (DEF-029).
 TOKEN = "test-ai-token-" + "y" * 40
@@ -29,7 +33,7 @@ class OfflineClient:
 
 class ValidationFixTests(unittest.TestCase):
     def setUp(self):
-        token = patch.object(service, "AI_SERVICE_TOKEN", TOKEN)
+        token = patch.object(config, "AI_SERVICE_TOKEN", TOKEN)
         token.start()
         self.addCleanup(token.stop)
         self.client = OfflineClient()  # Deliberately do not run startup.
@@ -61,8 +65,8 @@ class ValidationFixTests(unittest.TestCase):
 
     def submit(self, outputs):
         with (
-            patch.object(service, "retrieve_chunks", return_value=self.hits),
-            patch.object(service, "call_ollama", new=AsyncMock(side_effect=outputs)) as llm,
+            patch.object(store, "retrieve_chunks", return_value=self.hits),
+            patch.object(ollama, "call_ollama", new=AsyncMock(side_effect=outputs)) as llm,
         ):
             response = self.client.post("/rag/validate", json=self.request)
             return response, llm
@@ -141,7 +145,7 @@ class ValidationFixTests(unittest.TestCase):
     def test_retrieval_failure_is_logged_and_503(self):
         with (
             patch.object(
-                service, "retrieve_chunks", side_effect=RuntimeError("embedding unavailable")
+                store, "retrieve_chunks", side_effect=RuntimeError("embedding unavailable")
             ),
             self.assertLogs("uvicorn.error", level="ERROR"),
         ):
@@ -152,11 +156,11 @@ class ValidationFixTests(unittest.TestCase):
         point = SimpleNamespace(score=0.9, payload={"text": "guideline", "page": 1})
         qdrant = SimpleNamespace(query_points=lambda **kw: SimpleNamespace(points=[point]))
         with (
-            patch.object(service, "qdrant_client", qdrant),
-            patch.object(service, "qdrant_status", "ready"),
-            patch.object(service, "embed_texts", return_value=[[1.0, 0.0]]),
+            patch.object(runtime, "qdrant_client", qdrant),
+            patch.object(runtime, "qdrant_status", "ready"),
+            patch.object(embeddings, "embed_texts", return_value=[[1.0, 0.0]]),
         ):
-            self.assertEqual(service.retrieve_chunks("c", "query")[0]["text"], "guideline")
+            self.assertEqual(store.retrieve_chunks("c", "query")[0]["text"], "guideline")
 
     def test_legacy_rest_with_new_client(self):
         class Unsupported(Exception):
@@ -174,12 +178,12 @@ class ValidationFixTests(unittest.TestCase):
             },
         )
         with (
-            patch.object(service, "qdrant_client", qdrant),
-            patch.object(service, "qdrant_status", "ready"),
-            patch.object(service, "embed_texts", return_value=[[1.0, 0.0]]),
-            patch.object(service.httpx, "post", return_value=response) as post,
+            patch.object(runtime, "qdrant_client", qdrant),
+            patch.object(runtime, "qdrant_status", "ready"),
+            patch.object(embeddings, "embed_texts", return_value=[[1.0, 0.0]]),
+            patch.object(httpx, "post", return_value=response) as post,
         ):
-            self.assertEqual(service.retrieve_chunks("c", "query")[0]["text"], "legacy")
+            self.assertEqual(store.retrieve_chunks("c", "query")[0]["text"], "legacy")
             self.assertTrue(post.call_args.args[0].endswith("/collections/c/points/search"))
 
     def test_missing_collection_does_not_fallback(self):
@@ -191,13 +195,13 @@ class ValidationFixTests(unittest.TestCase):
             get_collection=lambda **kw: (_ for _ in ()).throw(Missing()),
         )
         with (
-            patch.object(service, "qdrant_client", qdrant),
-            patch.object(service, "qdrant_status", "ready"),
-            patch.object(service, "embed_texts", return_value=[[1.0]]),
-            patch.object(service.httpx, "post") as post,
+            patch.object(runtime, "qdrant_client", qdrant),
+            patch.object(runtime, "qdrant_status", "ready"),
+            patch.object(embeddings, "embed_texts", return_value=[[1.0]]),
+            patch.object(httpx, "post") as post,
         ):
             with self.assertRaises(Missing):
-                service.retrieve_chunks("missing", "query")
+                store.retrieve_chunks("missing", "query")
             post.assert_not_called()
 
 
