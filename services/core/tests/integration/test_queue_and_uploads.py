@@ -478,6 +478,25 @@ class GuidelineJobTests(AppTestCase):
             status = db.get(TemplateVersion, self.world.template_version_id).rag_status
         self.assertEqual(status, "Index Failed")
 
+    def profile_after_failed_parse(self, profile):
+        tv_id = self.world.template_version_id
+        with self.Session() as db:
+            db.get_one(TemplateVersion, tv_id).format_profile_json = profile
+            db.commit()
+
+        handlers.ParseGuideline(self.Session).on_final_failure({"template_version_id": tv_id})
+
+        with self.Session() as db:
+            tv = db.get_one(TemplateVersion, tv_id)
+            return tv.format_profile_json, tv.format_profile_status
+
+    def test_failed_re_parse_keeps_the_reviewed_rules(self):
+        rules = {"deterministic_rules": [{"type": "page_size", "value": "A4"}]}
+        self.assertEqual(self.profile_after_failed_parse(rules)[0], rules)
+
+    def test_failed_first_parse_is_shown_on_the_guideline(self):
+        self.assertEqual(self.profile_after_failed_parse({})[1], "Parsing Failed")
+
 
 class AIClientAuthTests(unittest.TestCase):
     """DEF-029: every call to the AI service carries the shared token."""

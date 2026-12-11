@@ -174,5 +174,64 @@ class GuidelineFixTests(unittest.TestCase):
         self.assertTrue(diag["coverage_ok"])
 
 
+class ModelBudgetTests(unittest.TestCase):
+    """The model's time budget keeps the pages it finished; the rest falls back."""
+
+    def setUp(self):
+        self.rule = GuidelineFixTests().result()
+
+    async def answer(self, model, prompt, json_mode=False):
+        if "[GUIDELINE PAGE 2]" in prompt:
+            await asyncio.sleep(10)  # a page the model is still writing when time runs out
+        return self.rule
+
+    def test_pieces_parsed_before_the_budget_are_kept(self):
+        pages = [dict(page=n, text=f"page {n} rules") for n in (1, 2, 3)]
+        with patch.object(ollama, "call_ollama", new=self.answer):
+            result, diag = asyncio.run(
+                parse.parse_guideline_chunks(pages, "qwen", "$guideline_text", budget_s=0.3)
+            )
+        self.assertEqual(
+            (
+                diag["succeeded"],
+                diag["skipped"],
+                [r["source_page"] for r in result["deterministic_rules"]],
+            ),
+            (1, 2, [1]),
+        )
+
+    def test_the_callers_budget_reaches_the_model_pass(self):
+        doc = fitz.open()
+        for text in ("Abstract: 250 to 300 words.", "Margins: 25 mm on every side."):
+            doc.new_page().insert_text((72, 72), text)
+        pdf = doc.tobytes()
+        doc.close()
+
+        async def send():
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=service.app),
+                base_url="http://test",
+                headers={"Authorization": "Bearer " + "k" * 40},
+            ) as c:
+                return await c.post(
+                    "/v1/guideline/profile",
+                    data=dict(
+                        department="CSE",
+                        program="BSc",
+                        submission_type="Thesis",
+                        template_version="1",
+                        model_budget_s="0.3",
+                    ),
+                    files={"pdf": ("guideline.pdf", pdf, "application/pdf")},
+                )
+
+        with (
+            patch.object(ollama, "call_ollama", new=self.answer),
+            patch.object(config, "AI_SERVICE_TOKEN", "k" * 40),
+        ):
+            diag = asyncio.run(send()).json()["profile"]["parser_diagnostics"]
+        self.assertEqual((diag["qwen_chunks_succeeded"], diag["qwen_chunks_skipped"]), (1, 1))
+
+
 if __name__ == "__main__":
     unittest.main()

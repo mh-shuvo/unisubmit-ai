@@ -350,8 +350,9 @@ class ParseGuideline:
     def on_final_failure(self, payload: Payload) -> None:
         with self._sessions.begin() as db:
             guideline = db.get(TemplateVersion, payload["template_version_id"])
-            if guideline is not None:
-                guideline.format_profile_json = {}
+            # A failed re-parse keeps the rules admins have reviewed; the queue
+            # page shows why it failed.
+            if guideline is not None and not guideline.format_profile_json:
                 guideline.format_profile_status = ProfileStatus.PARSING_FAILED
 
 

@@ -5,8 +5,17 @@ Every variable carries the `UNISUBMIT_` prefix, e.g. `UNISUBMIT_SECRET_KEY`.
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Self
 
-from pydantic import PostgresDsn, SecretStr, ValidationError, field_validator
+from pydantic import (
+    AliasChoices,
+    Field,
+    PostgresDsn,
+    SecretStr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_PREFIX = "UNISUBMIT_"
@@ -17,6 +26,9 @@ PUBLISHED_PLACEHOLDERS = {
     "change-this-secret-in-production",
     "replace-with-a-long-random-secret",
 }
+# The worker waits this much longer than the AI service's own budget, for the
+# upload, the PDF reading and the text parser that run outside it.
+AI_RESPONSE_MARGIN_S = 300
 
 
 class Settings(BaseSettings):
@@ -49,8 +61,18 @@ class Settings(BaseSettings):
     daily_uploads_per_university: int = 300
     # A job that keeps failing for a transient reason stops after this many attempts.
     max_job_attempts: int = 3
+    # How long the AI service's model may read a guideline; pages it has not
+    # reached get only the text parser's rules. Set it from the measured seconds
+    # per page of the model on this hardware.
+    guideline_parse_budget_s: int = 1500
+    # The whole multi-batch semantic validation of one thesis. Its variable keeps
+    # the name it had before it became a setting.
+    rag_validate_timeout_s: float = Field(
+        default=1800,
+        validation_alias=AliasChoices("RAG_VALIDATE_TIMEOUT", "UNISUBMIT_RAG_VALIDATE_TIMEOUT_S"),
+    )
     # A job running longer than this belongs to a worker that died, and is requeued.
-    # It must exceed the longest AI call: semantic validation's 1,800 s (DEF-034).
+    # It must exceed the longest AI call, or a slow job is run twice (DEF-034).
     job_timeout_s: int = 2100
 
     @field_validator("secret_key", "ai_service_token")
@@ -63,6 +85,19 @@ class Settings(BaseSettings):
                 "generate one with: openssl rand -hex 32"
             )
         return value
+
+    @model_validator(mode="after")
+    def _job_outlasts_its_ai_call(self) -> Self:
+        longest = max(
+            self.guideline_parse_budget_s + AI_RESPONSE_MARGIN_S, self.rag_validate_timeout_s
+        )
+        if self.job_timeout_s <= longest:
+            raise ValueError(
+                f"UNISUBMIT_JOB_TIMEOUT_S ({self.job_timeout_s}) must exceed the longest AI "
+                f"call ({longest:.0f} s): guideline parsing's budget plus "
+                f"{AI_RESPONSE_MARGIN_S} s, or RAG_VALIDATE_TIMEOUT"
+            )
+        return self
 
     @field_validator("database_url")
     @classmethod

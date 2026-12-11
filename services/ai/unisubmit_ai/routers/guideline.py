@@ -18,6 +18,8 @@ async def extract_guideline_profile(
     template_version: str = Form(...),
     base_model: str = Form(config.DEFAULT_LLM_MODEL),
     pdf: UploadFile = File(...),
+    # Seconds the model may read the guideline; the caller waits a little longer.
+    model_budget_s: float | None = Form(None, gt=0),
 ) -> dict[str, Any]:
     """Parse the approved guideline PDF, then derive rules from its explicit text."""
     filename = pdf.filename or ""
@@ -32,6 +34,7 @@ async def extract_guideline_profile(
             submission_type,
             template_version,
             base_model,
+            model_budget_s,
         )
     except parse.GuidelinePdfError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e

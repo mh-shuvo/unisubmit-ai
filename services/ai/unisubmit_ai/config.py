@@ -40,3 +40,6 @@ CHARS_PER_TOKEN = 3.5
 # longer than the single-shot calls the old 300 s cap was sized for. A batch
 # that overruns surfaces as an empty-message 503 and loses the whole job.
 OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "900"))
+# How long the model may read a guideline, when the caller sets no budget. Pieces
+# it has not reached by then fall back to the text parser's rules.
+GUIDELINE_PARSE_SECONDS = float(os.getenv("GUIDELINE_PARSE_SECONDS", "1500"))

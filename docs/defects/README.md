@@ -92,6 +92,7 @@ recorded only in `VALIDATION_FIX_v9_10_1.md`.
 | [DEF-049](DEF-049.md) | The submission configuration page returns its refusal instead of raising it | defect | `insecure-default` | Checking | v10.1, `e44df44` | `test_unit_pages_refuse_a_university_admin` |
 | [DEF-050](DEF-050.md) | Adopting a pre-migration database compared it with the latest models | defect | `schema-drift` | Algorithm/Method | v10.1, `e44df44` (introduced and fixed before merge) | `test_v9_14_database_is_adopted_and_upgraded` |
 | [DEF-051](DEF-051.md) | An SMTP failure after a passed validation re-runs the validation and can mark it failed | defect | `job-coordination` | Function | v10.2, `74ca214` | `test_smtp_failure_is_retried_not_fatal` |
+| [DEF-052](DEF-052.md) | A guideline that outlasts the parse budget loses every page the model read | defect | `timeout-misalignment` | Timing/Serialisation | v10.6, branch `guideline-parse-budget` | `ModelBudgetTests`, `AiTimeoutSettingsTests` |
 
 `DEF-007`, `DEF-016`, `DEF-017` to `DEF-019` and `LIM-001` are fixed but are
 not yet described in any `CHANGELOG_v*.md`; `DEF-023` is described in
@@ -101,7 +102,7 @@ restructuring plan, branch `phase-0-demo-critical-fixes`) in
 `phase-1-tooling-layout-migrations`) in `CHANGELOG_v10_0.md`; `DEF-042`, `DEF-043`,
 `DEF-049` and `DEF-050` (Phase 2, same branch) in `CHANGELOG_v10_1.md`; `DEF-037`, `DEF-038` and
 `DEF-051` (Phase 3, same branch) in `CHANGELOG_v10_2.md`; `DEF-040` and `DEF-041` (Phase 4,
-same branch) in `CHANGELOG_v10_3.md`; `DEF-044` (Phase 5, same branch) in `CHANGELOG_v10_4.md`. `DEF-017` to `DEF-019` are on branch
+same branch) in `CHANGELOG_v10_3.md`; `DEF-044` (Phase 5, same branch) in `CHANGELOG_v10_4.md`; `DEF-052` in `CHANGELOG_v10_6.md`. `DEF-017` to `DEF-019` are on branch
 `unsatisfiable-heading-and-spacing-rules`.
 
 ---
@@ -145,12 +146,13 @@ Output that is only partly specified, and a context window that truncates from
 the front without saying so. [DEF-014](DEF-014.md) is the case worth building
 the section around.
 
-**T5 — Integration brittleness** (13)
-[DEF-004](DEF-004.md) · [DEF-005](DEF-005.md) · [DEF-007](DEF-007.md) · [DEF-015](DEF-015.md) · [DEF-016](DEF-016.md) · [LIM-002](LIM-002.md) · [LIM-003](LIM-003.md) · [DEF-031](DEF-031.md) · [DEF-032](DEF-032.md) · [DEF-035](DEF-035.md) · [DEF-038](DEF-038.md) · [LIM-008](LIM-008.md) · [DEF-047](DEF-047.md)
+**T5 — Integration brittleness** (14)
+[DEF-004](DEF-004.md) · [DEF-005](DEF-005.md) · [DEF-007](DEF-007.md) · [DEF-015](DEF-015.md) · [DEF-016](DEF-016.md) · [LIM-002](LIM-002.md) · [LIM-003](LIM-003.md) · [DEF-031](DEF-031.md) · [DEF-032](DEF-032.md) · [DEF-035](DEF-035.md) · [DEF-038](DEF-038.md) · [LIM-008](LIM-008.md) · [DEF-047](DEF-047.md) · [DEF-052](DEF-052.md)
 
 Configuration, timeouts, dependency drift and contention. The timeout
-misalignment appears three times on three call paths, which is the argument for
-treating client and server budgets as one declared pair.
+misalignment appears four times on four call paths, which is the argument for
+treating client and server budgets as one declared pair. [DEF-052](DEF-052.md)
+extends the pair to a chain: model call, model pass, worker wait, job timeout.
 
 **T6 — Observability and reproducibility** (6)
 [DEF-003](DEF-003.md) · [DEF-021](DEF-021.md) · [LIM-001](LIM-001.md) · [LIM-005](LIM-005.md) · [LIM-006](LIM-006.md) · [DEF-036](DEF-036.md)
