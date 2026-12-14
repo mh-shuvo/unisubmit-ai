@@ -12,7 +12,7 @@ the system working, and belongs in a validation report. This register records
 faults in the project's own code (`DEF-nnn`) and understood constraints that are
 not faults (`LIM-nnn`).
 
-59 entries: 51 defects and 8 limitations. 4 open, 55 closed.
+61 entries: 53 defects and 8 limitations. 4 open, 57 closed.
 
 ---
 
@@ -93,6 +93,7 @@ recorded only in `VALIDATION_FIX_v9_10_1.md`.
 | [DEF-050](DEF-050.md) | Adopting a pre-migration database compared it with the latest models | defect | `schema-drift` | Algorithm/Method | v10.1, `e44df44` (introduced and fixed before merge) | `test_v9_14_database_is_adopted_and_upgraded` |
 | [DEF-051](DEF-051.md) | An SMTP failure after a passed validation re-runs the validation and can mark it failed | defect | `job-coordination` | Function | v10.2, `74ca214` | `test_smtp_failure_is_retried_not_fatal` |
 | [DEF-052](DEF-052.md) | A guideline that outlasts the parse budget loses every page the model read | defect | `timeout-misalignment` | Timing/Serialisation | v10.6, branch `guideline-parse-budget` | `ModelBudgetTests`, `AiTimeoutSettingsTests` |
+| [DEF-053](DEF-053.md) | A required section whose title is in brackets is never found | defect | `lossy-normalisation` | Algorithm/Method | v10.7 | `test_title_in_brackets_is_kept_when_only_a_number_is_outside` |
 
 `DEF-007`, `DEF-016`, `DEF-017` to `DEF-019` and `LIM-001` are fixed but are
 not yet described in any `CHANGELOG_v*.md`; `DEF-023` is described in
@@ -102,7 +103,7 @@ restructuring plan, branch `phase-0-demo-critical-fixes`) in
 `phase-1-tooling-layout-migrations`) in `CHANGELOG_v10_0.md`; `DEF-042`, `DEF-043`,
 `DEF-049` and `DEF-050` (Phase 2, same branch) in `CHANGELOG_v10_1.md`; `DEF-037`, `DEF-038` and
 `DEF-051` (Phase 3, same branch) in `CHANGELOG_v10_2.md`; `DEF-040` and `DEF-041` (Phase 4,
-same branch) in `CHANGELOG_v10_3.md`; `DEF-044` (Phase 5, same branch) in `CHANGELOG_v10_4.md`; `DEF-052` in `CHANGELOG_v10_6.md`. `DEF-017` to `DEF-019` are on branch
+same branch) in `CHANGELOG_v10_3.md`; `DEF-044` (Phase 5, same branch) in `CHANGELOG_v10_4.md`; `DEF-052` in `CHANGELOG_v10_6.md`; `DEF-053` in `CHANGELOG_v10_7.md`. `DEF-017` to `DEF-019` are on branch
 `unsatisfiable-heading-and-spacing-rules`.
 
 ---
@@ -124,12 +125,13 @@ that the checker's own vocabulary did not yet cover. `DEF-023` is the
 fail-closed counterpart: a guideline stating it serves both degree levels,
 rejected by the very gate meant to catch wrong uploads.
 
-**T2 — Measurement validity: scope, satisfiability and normalisation** (5)
-[DEF-010](DEF-010.md) · [DEF-011](DEF-011.md) · [DEF-017](DEF-017.md) · [DEF-018](DEF-018.md) · [DEF-019](DEF-019.md)
+**T2 — Measurement validity: scope, satisfiability and normalisation** (6)
+[DEF-010](DEF-010.md) · [DEF-011](DEF-011.md) · [DEF-017](DEF-017.md) · [DEF-018](DEF-018.md) · [DEF-019](DEF-019.md) · [DEF-053](DEF-053.md)
 
 Every number the engine computed was correct and the results were still wrong,
 because the unit of measurement did not match the unit the rule was about. Two
-of these were unsatisfiable: no document could pass them.
+of these were unsatisfiable: no document could pass them. [DEF-053](DEF-053.md)
+had the same effect from a different cause: normalising the target erased it.
 
 **T3 — Safe failure semantics** (1)
 [DEF-009](DEF-009.md)
@@ -191,7 +193,7 @@ anyone choosing it, which is the argument for failing closed at startup.
 
 Maintained by hand. Update them in the same edit that adds or closes an entry.
 
-### By class, all 59 entries
+### By class, all 61 entries
 
 | Class | Count |
 |-------|-------|
@@ -202,41 +204,41 @@ Maintained by hand. Update them in the same edit that adds or closes an entry.
 | `job-coordination` | 6 |
 | `event-loop-blocking` | 3 |
 | `config-resolution` | 3 |
-| `timeout-misalignment` | 3 |
+| `timeout-misalignment` | 4 |
 | `scope-leakage` | 3 |
 | `unsatisfiable-constraint` | 2 |
 | `llm-context-budget` | 2 |
 | `resource-contention` | 2 |
-| `lossy-normalisation` | 2 |
+| `lossy-normalisation` | 3 |
 | `dependency-api-drift` | 3 |
 | `runtime-environment` | 3 |
 | `fail-open` | 1 |
 | `schema-drift` | 2 |
-| **Total** | **59** |
+| **Total** | **61** |
 
-### By ODC defect type, the 51 `DEF` entries
+### By ODC defect type, the 53 `DEF` entries
 
-Limitations carry no ODC triple, so these sum to 51 rather than 59.
+Limitations carry no ODC triple, so these sum to 53 rather than 61.
 
 | Defect type | Count |
 |-------------|-------|
-| Algorithm/Method | 13 |
+| Algorithm/Method | 14 |
 | Checking | 13 |
-| Timing/Serialisation | 9 |
+| Timing/Serialisation | 10 |
 | Assignment/Initialisation | 7 |
 | Function | 4 |
 | Interface | 2 |
 | Build/Package | 2 |
 | Relationship | 1 |
-| **Total** | **51** |
+| **Total** | **53** |
 
 | Qualifier | Count |
 |-----------|-------|
-| Incorrect | 33 |
+| Incorrect | 35 |
 | Missing | 16 |
 | Extraneous | 2 |
 
-### By trigger, the 51 `DEF` entries
+### By trigger, the 53 `DEF` entries
 
 The trigger is also the detection method: how the defect actually surfaced.
 
@@ -244,14 +246,14 @@ The trigger is also the detection method: how the defect actually surfaced.
 |---------|-------|
 | Logic/Flow | 25 |
 | Design Conformance | 8 |
-| Normal Mode | 5 |
-| Workload/Stress | 2 |
+| Normal Mode | 6 |
+| Workload/Stress | 3 |
 | Hardware/Software Configuration | 3 |
 | Concurrency | 3 |
 | Lateral Compatibility | 2 |
 | Complex Path | 2 |
 | Rare Situation | 1 |
-| **Total** | **51** |
+| **Total** | **53** |
 
 Worth noting when this table is quoted: 8 of the first 23 were found by
 comparing behaviour against the guideline's intent, and all 8 of those are in
@@ -265,14 +267,14 @@ have revealed them; the exceptions, [DEF-032](DEF-032.md) and
 [DEF-044](DEF-044.md), would have shown up only as a wrong citation or a
 crash on an unusual model response.
 
-### By severity, all 59 entries
+### By severity, all 61 entries
 
 | Severity | Count |
 |----------|-------|
-| blocking | 19 |
-| major | 29 |
+| blocking | 20 |
+| major | 30 |
 | minor | 11 |
-| **Total** | **59** |
+| **Total** | **61** |
 
 ---
 

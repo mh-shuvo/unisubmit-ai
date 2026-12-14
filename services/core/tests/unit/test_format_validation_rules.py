@@ -29,7 +29,7 @@ import fitz
 from unisubmit.pdf_utils import inspect_pdf
 from unisubmit.validation.rules.engine import validate_all_profile_rules
 from unisubmit.validation.rules.layout import is_body_text_line
-from unisubmit.validation.rules.sections import find_section, heading_candidates
+from unisubmit.validation.rules.sections import find_section, heading_candidates, normalize_heading
 from unisubmit.validation.rules.typography import span_is_bold, to_title_case
 from unisubmit.validation.rules.values import (
     is_generic_target,
@@ -133,6 +133,20 @@ class TargetHandling(unittest.TestCase):
     def test_qualified_target_still_finds_section(self):
         text = "ABSTRACT\nSome abstract body text that is long enough.\nINTRODUCTION\nBody.\n"
         self.assertIsNotNone(find_section(text, "Abstract (M.S. thesis)"))
+
+    def test_title_in_brackets_is_kept_when_only_a_number_is_outside(self):
+        for target,expected in [
+            ("Chapter 5 (Conclusion and Future Work)", "conclusion and future work"),
+            ("Chapter IV (Results and Discussion)", "results and discussion"),
+            ("5.2 (Limitations)", "limitations"),
+            ("Chapter 2: Literature Review", "literature review"),
+            ("Abstract (M.S. thesis)", "abstract"),
+            ("Approval Page (Graduate Program)", "approval page"),
+            ("Chapter 5", ""),
+            (None, ""),
+        ]:
+            with self.subTest(target=target):
+                self.assertEqual(normalize_heading(target),expected)
 
 
 class NoSilentPass(unittest.TestCase):

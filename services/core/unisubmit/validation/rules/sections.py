@@ -140,14 +140,18 @@ def section_reference(info: Info, target: str) -> tuple[int, str] | None:
 
 
 def normalize_heading(text: str | None) -> str:
-    t = (text or "").strip()
-    t = re.sub(r"\s+", " ", t)
-    # Drop parenthetical qualifiers so a parsed target such as
-    # 'Abstract (M.S. thesis)' still matches the document's 'ABSTRACT' heading.
-    t = strip_qualifier(t) or t
-    # Remove common chapter prefixes while preserving the actual semantic heading.
-    t = re.sub(r"^chapter\s+(?:[0-9ivxlcdm]+|[a-z]+)\s*[:.\-–—]?\s*", "", t, flags=re.I)
-    # Remove numbered section prefixes such as 1, 1.1, 1.1.1.
+    normalized = _normalize(strip_qualifier(text))
+    if normalized:
+        return normalized
+    # Only a number was left, as in 'Chapter 5 (Conclusion and Future Work)':
+    # the brackets hold the title itself, so keep the words inside them.
+    return _normalize(re.sub(r"[()\[\]]", " ", text or ""))
+
+def _normalize(text:str) -> str:
+    t = re.sub(r"\s+"," ",text).strip()
+    # Remove common chapter prefixes while preserving the actual semantic heading
+    t = re.sub(r"chapter\s+(?:[0-9ivxlcdm]+|[a-z]+)\s*[:.\-–—]?\s*","",t,flags=re.I)
+    # Remove numbered section prefixes such as 1, 1.1, 1.1.1
     t = re.sub(r"^\d+(?:\.\d+)*\s*[:.\-–—]?\s*", "", t)
     t = re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
     return t
